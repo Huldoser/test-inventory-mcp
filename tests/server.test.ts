@@ -125,6 +125,19 @@ describe('find_tests', () => {
     expect(only.total).toBe(0);
   });
 
+  it('keeps unconditional skips before counting and paging them', async () => {
+    const skipped = expected.tests.filter((test) => test.state === 'skip');
+    const unconditional = skipped.filter((test) => !test.isConditional);
+    expect(unconditional.length).toBeLessThan(skipped.length);
+    const answer = await call<FoundTests>(connection.client, 'find_tests', {
+      states: ['skip'],
+      unconditional: true,
+      limit: 1,
+    });
+    expect(answer.total).toBe(unconditional.length);
+    expect(answer.tests.map((test) => test.id)).toEqual(unconditional.slice(0, 1).map((test) => test.id));
+  });
+
   it('keeps the tests one of the projects runs, after their grep', async () => {
     const answer = await call<FoundTests>(connection.client, 'find_tests', { projects: ['mobile-smoke'], limit: 100 });
     const runs = expected.tests.filter((test) => test.projects?.includes('mobile-smoke'));
