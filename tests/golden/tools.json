@@ -169,6 +169,34 @@
             }
           ]
         },
+        "MetaValue": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "$ref": "#/definitions/MetaValue"
+              },
+              "type": "array"
+            },
+            {
+              "additionalProperties": {
+                "$ref": "#/definitions/MetaValue"
+              },
+              "type": "object"
+            }
+          ]
+        },
         "ProjectRecord": {
           "properties": {
             "dependencies": {
@@ -182,15 +210,87 @@
               "description": "As the runner names it: `''` for a project without a name.",
               "type": "string"
             },
+            "recording": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RecordingSettings"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Configured Playwright recording options after project overrides; null when none are set."
+            },
             "testDir": {
               "description": "The folder the project's test files are found in, from the project root: Playwright's `testDir`, Vitest's `dir`, Jest's `rootDir`, Jasmine's `spec_dir`, Bun's `[test] root`; for the other runners, the config's folder.",
               "type": "string"
             }
           },
           "required": [
+            "recording",
             "name",
             "testDir",
             "dependencies"
+          ],
+          "type": "object"
+        },
+        "RecordingSetting": {
+          "properties": {
+            "source": {
+              "description": "Source of an unresolved setting, shortened when long.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "value": {
+              "$ref": "#/definitions/MetaValue",
+              "description": "The configured string or options object; null when the expression could not be resolved."
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        },
+        "RecordingSettings": {
+          "properties": {
+            "screenshot": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RecordingSetting"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "trace": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RecordingSetting"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "video": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RecordingSetting"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "trace",
+            "video",
+            "screenshot"
           ],
           "type": "object"
         },
@@ -491,6 +591,7 @@
           "description": "Keys of each test record to return, besides id. Default: fullName, relativeFilePath, lineStart, state, reason, condition, tags.",
           "items": {
             "enum": [
+              "fixedWaits",
               "id",
               "bodyHash",
               "dependencyHash",
@@ -549,6 +650,7 @@
               "retriesConfigText",
               "repeatsConfigText",
               "fixtures",
+              "hasAssertionCall",
               "expectCount",
               "expectedAssertions",
               "expectsAssertions",
@@ -708,6 +810,38 @@
             "relativeFilePath",
             "lineStart",
             "columnStart"
+          ],
+          "type": "object"
+        },
+        "FixedWaits": {
+          "properties": {
+            "hasNonLiteral": {
+              "description": "At least one recognized wait has a nonliteral or missing duration.",
+              "type": "boolean"
+            },
+            "hasVariableCount": {
+              "description": "A wait occurs under a branch or loop, possibly in a helper called there.",
+              "type": "boolean"
+            },
+            "perTestMs": {
+              "description": "Literal milliseconds in the body and per-test hooks, including calls to project helpers.",
+              "type": "number"
+            },
+            "sharedHookMs": {
+              "description": "Literal milliseconds in enclosing beforeAll and afterAll hooks, shared across tests.",
+              "type": "number"
+            },
+            "traversalLimited": {
+              "description": "Recursion or the helper traversal budget prevented following a call.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "perTestMs",
+            "sharedHookMs",
+            "hasNonLiteral",
+            "hasVariableCount",
+            "traversalLimited"
           ],
           "type": "object"
         },
@@ -1055,6 +1189,17 @@
               "fileName": {
                 "type": "string"
               },
+              "fixedWaits": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/FixedWaits"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Playwright page.waitForTimeout call-site totals; null for other frameworks and older saved scans."
+              },
               "fixtures": {
                 "description": "Names the test function takes from its context, then those of the `beforeEach`, `afterEach` and `aroundEach` hooks around it, once each. Vitest's own context keys, such as `expect` and `task`, are left out.",
                 "items": {
@@ -1065,6 +1210,13 @@
               "fullName": {
                 "description": "`suitePath` and `title` joined with \" > \".",
                 "type": "string"
+              },
+              "hasAssertionCall": {
+                "description": "True for a recognized assertion call in the body, false for an inspected body free of calls, null when unknown.",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
               },
               "hasDynamicReason": {
                 "description": "The reason could not be worked out to a string, so `reason` holds its source text.",
@@ -1631,6 +1783,7 @@
                 "unresolved-tag",
                 "unresolved-annotation",
                 "unresolved-cases",
+                "unresolved-iterator",
                 "cases-not-expanded",
                 "test-in-loop",
                 "dynamic-title",
@@ -1685,6 +1838,38 @@
             "warning"
           ],
           "type": "string"
+        },
+        "FixedWaits": {
+          "properties": {
+            "hasNonLiteral": {
+              "description": "At least one recognized wait has a nonliteral or missing duration.",
+              "type": "boolean"
+            },
+            "hasVariableCount": {
+              "description": "A wait occurs under a branch or loop, possibly in a helper called there.",
+              "type": "boolean"
+            },
+            "perTestMs": {
+              "description": "Literal milliseconds in the body and per-test hooks, including calls to project helpers.",
+              "type": "number"
+            },
+            "sharedHookMs": {
+              "description": "Literal milliseconds in enclosing beforeAll and afterAll hooks, shared across tests.",
+              "type": "number"
+            },
+            "traversalLimited": {
+              "description": "Recursion or the helper traversal budget prevented following a call.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "perTestMs",
+            "sharedHookMs",
+            "hasNonLiteral",
+            "hasVariableCount",
+            "traversalLimited"
+          ],
+          "type": "object"
         },
         "Framework": {
           "anyOf": [
@@ -1967,6 +2152,17 @@
             "fileName": {
               "type": "string"
             },
+            "fixedWaits": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/FixedWaits"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Playwright page.waitForTimeout call-site totals; null for other frameworks and older saved scans."
+            },
             "fixtures": {
               "description": "Names the test function takes from its context, then those of the `beforeEach`, `afterEach` and `aroundEach` hooks around it, once each. Vitest's own context keys, such as `expect` and `task`, are left out.",
               "items": {
@@ -1977,6 +2173,13 @@
             "fullName": {
               "description": "`suitePath` and `title` joined with \" > \".",
               "type": "string"
+            },
+            "hasAssertionCall": {
+              "description": "True for a recognized assertion call in the body, false for an inspected body free of calls, null when unknown.",
+              "type": [
+                "boolean",
+                "null"
+              ]
             },
             "hasDynamicReason": {
               "description": "The reason could not be worked out to a string, so `reason` holds its source text.",
@@ -2323,6 +2526,7 @@
             }
           },
           "required": [
+            "fixedWaits",
             "id",
             "bodyHash",
             "dependencyHash",
@@ -2381,6 +2585,7 @@
             "retriesConfigText",
             "repeatsConfigText",
             "fixtures",
+            "hasAssertionCall",
             "expectCount",
             "expectedAssertions",
             "expectsAssertions",
@@ -2514,6 +2719,7 @@
               "unresolved-tag",
               "unresolved-annotation",
               "unresolved-cases",
+              "unresolved-iterator",
               "cases-not-expanded",
               "test-in-loop",
               "dynamic-title",
@@ -2711,6 +2917,7 @@
                 "unresolved-tag",
                 "unresolved-annotation",
                 "unresolved-cases",
+                "unresolved-iterator",
                 "cases-not-expanded",
                 "test-in-loop",
                 "dynamic-title",
@@ -2966,6 +3173,38 @@
           ],
           "type": "object"
         },
+        "FixedWaits": {
+          "properties": {
+            "hasNonLiteral": {
+              "description": "At least one recognized wait has a nonliteral or missing duration.",
+              "type": "boolean"
+            },
+            "hasVariableCount": {
+              "description": "A wait occurs under a branch or loop, possibly in a helper called there.",
+              "type": "boolean"
+            },
+            "perTestMs": {
+              "description": "Literal milliseconds in the body and per-test hooks, including calls to project helpers.",
+              "type": "number"
+            },
+            "sharedHookMs": {
+              "description": "Literal milliseconds in enclosing beforeAll and afterAll hooks, shared across tests.",
+              "type": "number"
+            },
+            "traversalLimited": {
+              "description": "Recursion or the helper traversal budget prevented following a call.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "perTestMs",
+            "sharedHookMs",
+            "hasNonLiteral",
+            "hasVariableCount",
+            "traversalLimited"
+          ],
+          "type": "object"
+        },
         "Framework": {
           "anyOf": [
             {
@@ -3153,6 +3392,7 @@
                   "description": "Changed record keys, excluding locations and ids. Hashes are included only when comparable.",
                   "items": {
                     "enum": [
+                      "fixedWaits",
                       "id",
                       "bodyHash",
                       "dependencyHash",
@@ -3211,6 +3451,7 @@
                       "retriesConfigText",
                       "repeatsConfigText",
                       "fixtures",
+                      "hasAssertionCall",
                       "expectCount",
                       "expectedAssertions",
                       "expectsAssertions",
@@ -3260,6 +3501,7 @@
                   "description": "Changed record keys, excluding locations and ids. Hashes are included only when comparable.",
                   "items": {
                     "enum": [
+                      "fixedWaits",
                       "id",
                       "bodyHash",
                       "dependencyHash",
@@ -3318,6 +3560,7 @@
                       "retriesConfigText",
                       "repeatsConfigText",
                       "fixtures",
+                      "hasAssertionCall",
                       "expectCount",
                       "expectedAssertions",
                       "expectsAssertions",
@@ -3367,6 +3610,7 @@
                   "description": "Changed record keys, excluding locations and ids. Hashes are included only when comparable.",
                   "items": {
                     "enum": [
+                      "fixedWaits",
                       "id",
                       "bodyHash",
                       "dependencyHash",
@@ -3425,6 +3669,7 @@
                       "retriesConfigText",
                       "repeatsConfigText",
                       "fixtures",
+                      "hasAssertionCall",
                       "expectCount",
                       "expectedAssertions",
                       "expectsAssertions",
@@ -3591,6 +3836,17 @@
             "fileName": {
               "type": "string"
             },
+            "fixedWaits": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/FixedWaits"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Playwright page.waitForTimeout call-site totals; null for other frameworks and older saved scans."
+            },
             "fixtures": {
               "description": "Names the test function takes from its context, then those of the `beforeEach`, `afterEach` and `aroundEach` hooks around it, once each. Vitest's own context keys, such as `expect` and `task`, are left out.",
               "items": {
@@ -3601,6 +3857,13 @@
             "fullName": {
               "description": "`suitePath` and `title` joined with \" > \".",
               "type": "string"
+            },
+            "hasAssertionCall": {
+              "description": "True for a recognized assertion call in the body, false for an inspected body free of calls, null when unknown.",
+              "type": [
+                "boolean",
+                "null"
+              ]
             },
             "hasDynamicReason": {
               "description": "The reason could not be worked out to a string, so `reason` holds its source text.",
@@ -3947,6 +4210,7 @@
             }
           },
           "required": [
+            "fixedWaits",
             "id",
             "bodyHash",
             "dependencyHash",
@@ -4005,6 +4269,7 @@
             "retriesConfigText",
             "repeatsConfigText",
             "fixtures",
+            "hasAssertionCall",
             "expectCount",
             "expectedAssertions",
             "expectsAssertions",
