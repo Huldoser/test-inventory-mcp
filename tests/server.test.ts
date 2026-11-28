@@ -125,16 +125,18 @@ describe('find_tests', () => {
     expect(only.total).toBe(0);
   });
 
-  it('keeps unconditional skips before counting and paging them', async () => {
-    const skipped = expected.tests.filter((test) => test.state === 'skip');
+  it('filters conditional states before counting and paging skipped or deferred tests', async () => {
+    const skipped = expected.tests.filter((test) => ['skip', 'fixme', 'expectedToFail'].includes(test.state));
     const unconditional = skipped.filter((test) => !test.isConditional);
+    expect(unconditional.length).toBeGreaterThan(1);
     expect(unconditional.length).toBeLessThan(skipped.length);
     const answer = await call<FoundTests>(connection.client, 'find_tests', {
-      states: ['skip'],
+      states: ['skip', 'fixme', 'expectedToFail'],
       unconditional: true,
       limit: 1,
     });
     expect(answer.total).toBe(unconditional.length);
+    expect(answer.nextCursor).toEqual(expect.any(String));
     expect(answer.tests.map((test) => test.id)).toEqual(unconditional.slice(0, 1).map((test) => test.id));
   });
 
