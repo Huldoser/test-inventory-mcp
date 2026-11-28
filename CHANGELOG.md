@@ -1,5 +1,13 @@
 # test-inventory-mcp
 
+## 0.13.0
+
+### Minor Changes
+
+- [#70](https://github.com/Huldoser/test-inventory-mcp/pull/70) [`92a75e4`](https://github.com/Huldoser/test-inventory-mcp/commit/92a75e435df98196cf295fb7521a9313d927d228) - Use test-inventory 0.13.0. Test records in answers now include `hasAssertionCall` and Playwright `fixedWaits`, configs include Playwright `recording` settings, and the tool schemas list the `unresolved-iterator` diagnostic.
+
+- [#69](https://github.com/Huldoser/test-inventory-mcp/pull/69) [`e7c4bb5`](https://github.com/Huldoser/test-inventory-mcp/commit/e7c4bb5eb07b31a446fffaf64e53c61f526993c9) - Add an optional unconditional filter to find_tests for tests whose effective state has no condition.
+
 ## 0.12.2
 
 ### Patch Changes
