@@ -146,7 +146,7 @@ Answers hold text from the project's files, such as test titles, skip reasons an
 
 ## Versioning
 
-Tool names, their arguments and their answers are the server's API. Before 1.0, a change that breaks them raises the minor version. The setup examples use `test-inventory-mcp@latest` so each launch requests npm's latest published release. If npm enforces a minimum release age, `npx` can select an earlier version until the new release is old enough. Requires [test-inventory 0.12.2](https://github.com/Huldoser/test-inventory/releases/tag/v0.12.2) or a later 0.12 patch; see [CHANGELOG.md](CHANGELOG.md) for release notes.
+Tool names, their arguments and their answers are the server's API. Before 1.0, a change that breaks them raises the minor version. The setup examples use `test-inventory-mcp@latest` so each launch requests npm's latest published release. If npm enforces a minimum release age, `npx` can select an earlier version until the new release is old enough. Requires [test-inventory 0.13.0](https://github.com/Huldoser/test-inventory/releases/tag/v0.13.0) or a later 0.13 patch; see [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## License
 
