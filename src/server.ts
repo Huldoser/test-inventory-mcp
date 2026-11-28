@@ -347,7 +347,7 @@ export function createServer(config: ServerConfig): McpServer {
         "named projects runs, after each project's grep, leaving out tests whose projects the scan cannot tell. " +
         'Filters combine with AND; a list matches ' +
         'any of its values. fields picks other keys of the test records (id is always there). Answers are paged: ' +
-        'follow nextCursor, or narrow the filters. Example: {"states": ["skip"], "withoutReason": true}.',
+        'follow nextCursor, or narrow the filters. Example: {"states": ["skip"], "withoutReason": true, "unconditional": true}.',
       inputSchema: z.strictObject({
         ...scanArguments,
         ...testFilters,
@@ -357,6 +357,7 @@ export function createServer(config: ServerConfig): McpServer {
           .optional()
           .describe('Keeps tests that one of these projects runs, named as in the configs test_summary lists.'),
         only: z.boolean().optional().describe('true keeps tests that use .only, or are in a describe that does.'),
+        unconditional: z.boolean().optional().describe('Keeps tests whose effective state has no condition.'),
         withoutReason: z
           .boolean()
           .optional()
@@ -392,7 +393,7 @@ export function createServer(config: ServerConfig): McpServer {
       annotations: { title: 'Find tests', ...READ_ONLY },
     },
     (
-      { states, tags, grep, related, projects, only, withoutReason, fields, limit, cursor, ...scan },
+      { states, tags, grep, related, projects, only, withoutReason, unconditional, fields, limit, cursor, ...scan },
       { mcpReq: { signal } },
     ) =>
       answer(async () => {
@@ -403,9 +404,10 @@ export function createServer(config: ServerConfig): McpServer {
           config.root,
           scan.directory,
         );
+        const byState = unconditional ? matched.tests.filter((test) => !test.isConditional) : matched.tests;
         const run = projects
-          ? matched.tests.filter((test) => test.projects?.some((name) => projects.includes(name)))
-          : matched.tests;
+          ? byState.filter((test) => test.projects?.some((name) => projects.includes(name)))
+          : byState;
         const { tests } = pickTestFields({ ...matched, tests: run }, fields ?? DEFAULT_FIELDS);
         const noMatch =
           tests.length === 0 && inventory.summary.fileCount > 0

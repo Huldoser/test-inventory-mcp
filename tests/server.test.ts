@@ -125,6 +125,21 @@ describe('find_tests', () => {
     expect(only.total).toBe(0);
   });
 
+  it('filters conditional states before counting and paging skipped or deferred tests', async () => {
+    const skipped = expected.tests.filter((test) => ['skip', 'fixme', 'expectedToFail'].includes(test.state));
+    const unconditional = skipped.filter((test) => !test.isConditional);
+    expect(unconditional.length).toBeGreaterThan(1);
+    expect(unconditional.length).toBeLessThan(skipped.length);
+    const answer = await call<FoundTests>(connection.client, 'find_tests', {
+      states: ['skip', 'fixme', 'expectedToFail'],
+      unconditional: true,
+      limit: 1,
+    });
+    expect(answer.total).toBe(unconditional.length);
+    expect(answer.nextCursor).toEqual(expect.any(String));
+    expect(answer.tests.map((test) => test.id)).toEqual(unconditional.slice(0, 1).map((test) => test.id));
+  });
+
   it('keeps the tests one of the projects runs, after their grep', async () => {
     const answer = await call<FoundTests>(connection.client, 'find_tests', { projects: ['mobile-smoke'], limit: 100 });
     const runs = expected.tests.filter((test) => test.projects?.includes('mobile-smoke'));
