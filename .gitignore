@@ -8,3 +8,6 @@ coverage/
 .npmrc
 *.pem
 *.key
+
+# OS and editor
+.DS_Store
