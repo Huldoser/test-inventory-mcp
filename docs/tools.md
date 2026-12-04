@@ -531,11 +531,11 @@ Response:
   "schemaVersion": 1,
   "tool": {
     "name": "test-inventory",
-    "version": "0.13.1"
+    "version": "0.13.2"
   },
   "framework": "playwright",
-  "beforeToolVersion": "0.13.1",
-  "afterToolVersion": "0.13.1",
+  "beforeToolVersion": "0.13.2",
+  "afterToolVersion": "0.13.2",
   "hashesComparable": true,
   "summary": {
     "added": 0,
