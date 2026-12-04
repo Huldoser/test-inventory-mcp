@@ -1,5 +1,11 @@
 # test-inventory-mcp
 
+## 0.13.1
+
+### Patch Changes
+
+- [#77](https://github.com/Huldoser/test-inventory-mcp/pull/77) [`123b2c4`](https://github.com/Huldoser/test-inventory-mcp/commit/123b2c4a00c554da42cb8a5e79e339a66366399c) - Require test-inventory 0.13.2 so tool results reflect Mocha's case-sensitive scan globs, WebdriverIO 10.2 exclusions, and fixes for dot folders in Bun, Jasmine and Playwright projects.
+
 ## 0.13.0
 
 ### Minor Changes
