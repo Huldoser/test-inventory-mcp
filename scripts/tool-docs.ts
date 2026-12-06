@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -95,6 +96,20 @@ export async function toolDocs(): Promise<string> {
     await server.connect(serverTransport);
     await client.connect(clientTransport);
     const { tools } = await client.listTools();
+    const gitEnv = {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'Test Inventory',
+      GIT_AUTHOR_EMAIL: 'docs@test-inventory.example',
+      GIT_COMMITTER_NAME: 'Test Inventory',
+      GIT_COMMITTER_EMAIL: 'docs@test-inventory.example',
+      GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z',
+      GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z',
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+    };
+    execFileSync('git', ['init', '-b', 'main'], { cwd: root, env: gitEnv });
+    execFileSync('git', ['add', '-A'], { cwd: root, env: gitEnv });
+    execFileSync('git', ['commit', '-m', 'Initial trading-web tests'], { cwd: root, env: gitEnv });
     const inventory = await scan({ root, framework: 'playwright', patterns: ['tests/**/*.spec.ts'] });
     writeFileSync(path.join(root, 'before.json'), JSON.stringify(inventory));
     const login = path.join(root, 'tests/login.spec.ts');
@@ -116,6 +131,7 @@ export async function toolDocs(): Promise<string> {
       get_tests: { ids: [inventory.tests.find((test) => test.isFixme)?.id] },
       scan_diagnostics: { levels: ['error'], limit: 2 },
       diff_inventories: { before: 'before.json', after: 'after.json', limit: 1 },
+      diff_git: { baseRef: 'HEAD', limit: 1 },
     };
     const lines = [
       '# MCP tool reference',
@@ -139,7 +155,7 @@ export async function toolDocs(): Promise<string> {
       '- A declared conditional state is not a run result. Expected failures execute. Related tests are candidates, not proof that other tests are safe to omit.',
       '',
     ];
-    const since: Record<string, string> = { diff_inventories: '0.8.0', get_run_commands: '0.12.0' };
+    const since: Record<string, string> = { diff_inventories: '0.8.0', get_run_commands: '0.12.0', diff_git: '0.14.0' };
     for (const tool of tools as Tool[]) {
       const args = requests[tool.name];
       const result = await client.callTool({ name: tool.name, arguments: args });
