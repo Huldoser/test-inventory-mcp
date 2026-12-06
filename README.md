@@ -1,8 +1,8 @@
 # test-inventory-mcp
 
-An MCP server for [test-inventory](https://github.com/Huldoser/test-inventory): give AI coding agents direct tools to list tests, inspect skip reasons, diff saved inventories and get the runner commands for changed files, without running the suite.
+An MCP server for [test-inventory](https://github.com/Huldoser/test-inventory): give AI coding agents direct tools to list tests, inspect skip reasons, diff against git refs or saved inventories to catch skipped or weakened tests, and get the runner commands for changed files, without running the suite.
 
-It reads Playwright, Vitest, Jest, Mocha, Jasmine, Cypress, WebdriverIO, node:test and Bun test files and configs from source. The running server executes no project code, writes no files and opens no network connections. Installation through `npx` may download packages, and answers are passed to your MCP client (whose model provider and privacy settings govern what happens to that text next).
+It reads Playwright, Vitest, Jest, Mocha, Jasmine, Cypress, WebdriverIO, node:test and Bun test files and configs from source. The running server executes no project code, never modifies project files and opens no network connections. Installation through `npx` may download packages, and answers are passed to your MCP client (whose model provider and privacy settings govern what happens to that text next).
 
 Documentation: [huldoser.github.io/test-inventory](https://huldoser.github.io/test-inventory/) · [CLI and library](https://github.com/Huldoser/test-inventory) · [GitHub Action for PR comments](https://github.com/Huldoser/test-inventory-action)
 
@@ -60,6 +60,7 @@ Example prompts once connected:
 
 - _"Which tests should I run after changing `pages/orders-blotter.ts`?"_ The agent calls `get_run_commands` with `related` and gets the exact runner command for your shell.
 - _"List tests marked skip or fixme, with their conditions and reasons."_ The agent calls `find_tests` with `states` and `fields` and returns each match's `fullName`, `state`, `condition` and `reason`.
+- _"Did my branch skip, remove, or weaken any tests compared to `origin/main`?"_ The agent calls `diff_git` with `baseRef: "origin/main"` and inspects newly skipped, removed or `assertionsWeakened` tests.
 - _"What changed between `inventories/base.json` and `inventories/head.json`?"_ The agent calls `diff_inventories` with `before` and `after`.
 
 For example, `get_run_commands` for `pages/orders-blotter.ts` in a Playwright project returns:
@@ -94,7 +95,8 @@ The generated [tool reference](https://github.com/Huldoser/test-inventory-mcp/bl
 | `find_tests`       | The tests that match `states`, `tags`, `grep`, `related`, `projects`, `only`, `unconditional` or `withoutReason`, with the `fields` you pick. |
 | `get_tests`        | Every key of up to 20 tests by `ids`, with the scan's diagnostics about them; ids it can't find come back in `notFound`.                      |
 | `scan_diagnostics` | The problems the scan found, such as a file that failed to parse, by `levels`, `codes` or `path`.                                             |
-| `diff_inventories` | Changes between saved scans named by `before` and `after`, including renames, moves and newly declared skip states.                           |
+| `diff_inventories` | Changes between saved scans named by `before` and `after`, including renames, moves, newly declared skip states and weakened assertions.      |
+| `diff_git`         | Changes between a git ref (`baseRef`) and either the working tree or `headRef`, catching newly skipped, removed and weakened tests live.      |
 | `get_run_commands` | Runner commands for the test files a change (`related`) can affect, with their configs, projects, files and runner caveats.                   |
 
 Pass `get_run_commands` a nonempty `related` list, such as `{"related":["tests/login.spec.ts"]}`. It uses the same changed-file matching as `find_tests`. Run a returned command from the scanned `directory` in a POSIX shell. Each command selects whole files; a runner can collect additional tests, and the response includes any caveat from the core scanner. The server never executes the commands.
@@ -113,11 +115,15 @@ The answer contains matching `tests`, their `total`, `scanErrors`, `nextCursor` 
 
 `related` takes the files a change touches, from the project root as `git diff --name-only` writes them, and keeps tests that depend on a changed file, match it through a literal `import.meta.glob` pattern, or reach code the scan can't follow, as test-inventory's [`--related`](https://huldoser.github.io/test-inventory/guide/cli#tests-a-change-can-affect) does. Request `dependencyGlobs` in `fields` to see the patterns; they can match new or deleted files. The filter uses the actual scanned folder when `directory` names an internal link or an absolute path inside the project, and keeps tests that import a changed helper elsewhere in the project outside that scanned folder. `dependencies` can list hundreds of files, so it isn't among the default `fields`, and `get_tests` returns as many tests as fit in one answer, with the other ids in `remaining`. An id stays the same when a test moves to another line, and changes when its title, describes or file change.
 
-Every scan tool also takes `directory`, a folder inside the project to scan, `framework` and `patterns` (relative to `directory`) to override the command line, and `expandCases`, which lists each case of a `.each` or `.for` table and each pass of a loop as its own test, as test-inventory's [`--expand-cases`](https://huldoser.github.io/test-inventory/guide/cli) does. Ids differ with it, so `get_tests` takes the same `expandCases` as the `find_tests` call the ids came from. Records have the keys of test-inventory's [output format](https://huldoser.github.io/test-inventory/reference/output).
+Every scan tool also takes `directory`, a folder inside the project to scan, `framework` and `patterns` (relative to `directory`) to override the command line, `expandCases`, which lists each case of a `.each` or `.for` table and each pass of a loop as its own test, as test-inventory's [`--expand-cases`](https://huldoser.github.io/test-inventory/guide/cli) does, and `testPackages`, additional package specifiers whose exports are read as this framework's test and assertion functions (such as `["@nuxt/test-utils/playwright"]`). Ids differ with `expandCases`, so `get_tests` takes the same `expandCases` as the `find_tests` call the ids came from. Records have the keys of test-inventory's [output format](https://huldoser.github.io/test-inventory/reference/output).
 
 Unknown tool arguments are refused with an error naming the unrecognized key, so misspelled filters are not silently ignored.
 
 Answers are JSON, sent both as structured content and as text. Lists come 50 items at a time (`limit` takes up to 200), and an answer stays under about 30,000 characters; passing `nextCursor` back as `cursor` gets the next page. A single oversized record is returned alone. A final page can fit more records because it needs no next-page cursor or hint. `scanErrors` counts the problems that may leave tests out, and `hint` says what to do next when there is something to say.
+
+### Compare against a git ref
+
+`diff_git` takes `baseRef` (such as `"origin/main"`, `"main"`, `"HEAD~1"` or a commit SHA) and an optional `headRef` (omitted to compare against the current working tree), plus the scan arguments and pagination (`limit`, `cursor`). It materializes regular files from the committed git tree into a disposable temporary folder outside the project (removed immediately after scanning), runs the same static scan and diff as `diff_inventories`, and returns `baseCommit`, `headCommit`, `summary` (including `assertionsWeakened`), paged `changes`, `total`, `nextCursor`, `hashesComparable`, `warnings` and `hint`. It never modifies the repository or its `.git` directory.
 
 ### Compare saved inventories
 
@@ -140,13 +146,13 @@ For incorrect source analysis, use the core's [troubleshooting guide](https://hu
 
 ## Security
 
-The server reads the test files its globs match inside the project, or without globs those the configs run, and, for Vitest, the files that symbolic links among them point to, as Vitest does. It reads the configs as code, without running them. It refuses a `directory` or pattern that reaches outside the project, including parent-directory components in brace or extglob alternatives, and refuses scan answers whose test files, configs or dependencies resolve outside it. Saved inventories must resolve inside the project too. The scanner may read a linked file before the answer is refused; this boundary is not a filesystem sandbox. It runs no code from the project, writes no files, and opens no network connections.
+The server reads the test files its globs match inside the project, or without globs those the configs run, and, for Vitest, the files that symbolic links among them point to, as Vitest does. It reads the configs as code, without running them. It refuses a `directory` or pattern that reaches outside the project, including parent-directory components in brace or extglob alternatives, and refuses scan answers whose test files, configs or dependencies resolve outside it. Saved inventories must resolve inside the project too. `diff_git` rejects git refs starting with `-` or containing control characters, skips symlinks and submodules when reading committed trees into an OS temporary folder outside the project, and deletes that temporary folder immediately after scanning. The scanner may read a linked file before the answer is refused; this boundary is not a filesystem sandbox. It runs no code from the project, never modifies project files, and opens no network connections.
 
 Answers hold text from the project's files, such as test titles, skip reasons and comments. A client should treat it as content of that project, not as instructions. The client's handling of that text is separate from the server's local operation. To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Versioning
 
-Tool names, their arguments and their answers are the server's API. Before 1.0, a change that breaks them raises the minor version. The setup examples use `test-inventory-mcp@latest` so each launch requests npm's latest published release. If npm enforces a minimum release age, `npx` can select an earlier version until the new release is old enough. Requires [test-inventory 0.13.2](https://github.com/Huldoser/test-inventory/releases/tag/v0.13.2) or a later 0.13 patch; see [CHANGELOG.md](CHANGELOG.md) for release notes.
+Tool names, their arguments and their answers are the server's API. Before 1.0, a change that breaks them raises the minor version. The setup examples use `test-inventory-mcp@latest` so each launch requests npm's latest published release. If npm enforces a minimum release age, `npx` can select an earlier version until the new release is old enough. Requires [test-inventory 0.14.0](https://github.com/Huldoser/test-inventory/releases/tag/v0.14.0) or a later 0.14 patch; see [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## License
 

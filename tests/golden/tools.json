@@ -103,6 +103,15 @@
           },
           "minItems": 1,
           "type": "array"
+        },
+        "testPackages": {
+          "description": "Additional package specifiers whose exports are read as this framework's test and assertion functions, such as [\"@nuxt/test-utils/playwright\"] or [\"@fast-check/jest\"].",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
         }
       },
       "type": "object"
@@ -651,6 +660,9 @@
               "repeatsConfigText",
               "fixtures",
               "hasAssertionCall",
+              "assertionCount",
+              "weakAssertionCount",
+              "vacuousAssertionCount",
               "expectCount",
               "expectedAssertions",
               "expectsAssertions",
@@ -744,6 +756,15 @@
         },
         "tags": {
           "description": "Keeps tests with one of these tags, written as in the titles, such as \"@smoke\".",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "testPackages": {
+          "description": "Additional package specifiers whose exports are read as this framework's test and assertion functions, such as [\"@nuxt/test-utils/playwright\"] or [\"@fast-check/jest\"].",
           "items": {
             "minLength": 1,
             "type": "string"
@@ -1071,6 +1092,11 @@
                   "$ref": "#/definitions/Annotation"
                 },
                 "type": "array"
+              },
+              "assertionCount": {
+                "description": "Recognized assertion calls written in the body: `expect()`, `assert`, Chai `assert.*` and Cypress `.should()`.",
+                "minimum": 0,
+                "type": "integer"
               },
               "bodyHash": {
                 "anyOf": [
@@ -1560,6 +1586,16 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "vacuousAssertionCount": {
+                "description": "Recognized assertions that always pass regardless of runtime behavior, such as `expect(true).toBe(true)` or `expect(x).toBe(x)`.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "weakAssertionCount": {
+                "description": "Non-vacuous recognized assertions that check only presence, truthiness or broad type, such as `toBeDefined()`.",
+                "minimum": 0,
+                "type": "integer"
               }
             },
             "required": [
@@ -1637,6 +1673,15 @@
         },
         "patterns": {
           "description": "Globs of the test files, relative to `directory`, such as [\"tests/**/*.spec.ts\"]. Default: the ones the server was started with, or without them the files the configs in `directory` and below it run.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "testPackages": {
+          "description": "Additional package specifiers whose exports are read as this framework's test and assertion functions, such as [\"@nuxt/test-utils/playwright\"] or [\"@fast-check/jest\"].",
           "items": {
             "minLength": 1,
             "type": "string"
@@ -2035,6 +2080,11 @@
               },
               "type": "array"
             },
+            "assertionCount": {
+              "description": "Recognized assertion calls written in the body: `expect()`, `assert`, Chai `assert.*` and Cypress `.should()`.",
+              "minimum": 0,
+              "type": "integer"
+            },
             "bodyHash": {
               "anyOf": [
                 {
@@ -2523,6 +2573,16 @@
                 "type": "string"
               },
               "type": "array"
+            },
+            "vacuousAssertionCount": {
+              "description": "Recognized assertions that always pass regardless of runtime behavior, such as `expect(true).toBe(true)` or `expect(x).toBe(x)`.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "weakAssertionCount": {
+              "description": "Non-vacuous recognized assertions that check only presence, truthiness or broad type, such as `toBeDefined()`.",
+              "minimum": 0,
+              "type": "integer"
             }
           },
           "required": [
@@ -2586,6 +2646,9 @@
             "repeatsConfigText",
             "fixtures",
             "hasAssertionCall",
+            "assertionCount",
+            "weakAssertionCount",
+            "vacuousAssertionCount",
             "expectCount",
             "expectedAssertions",
             "expectsAssertions",
@@ -2820,6 +2883,15 @@
         },
         "patterns": {
           "description": "Globs of the test files, relative to `directory`, such as [\"tests/**/*.spec.ts\"]. Default: the ones the server was started with, or without them the files the configs in `directory` and below it run.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "testPackages": {
+          "description": "Additional package specifiers whose exports are read as this framework's test and assertion functions, such as [\"@nuxt/test-utils/playwright\"] or [\"@fast-check/jest\"].",
           "items": {
             "minLength": 1,
             "type": "string"
@@ -3140,6 +3212,7 @@
                 "reEnabled",
                 "stateChanged",
                 "tagsChanged",
+                "assertionsWeakened",
                 "metadataChanged"
               ],
               "type": "string"
@@ -3452,6 +3525,9 @@
                       "repeatsConfigText",
                       "fixtures",
                       "hasAssertionCall",
+                      "assertionCount",
+                      "weakAssertionCount",
+                      "vacuousAssertionCount",
                       "expectCount",
                       "expectedAssertions",
                       "expectsAssertions",
@@ -3561,6 +3637,9 @@
                       "repeatsConfigText",
                       "fixtures",
                       "hasAssertionCall",
+                      "assertionCount",
+                      "weakAssertionCount",
+                      "vacuousAssertionCount",
                       "expectCount",
                       "expectedAssertions",
                       "expectsAssertions",
@@ -3670,6 +3749,9 @@
                       "repeatsConfigText",
                       "fixtures",
                       "hasAssertionCall",
+                      "assertionCount",
+                      "weakAssertionCount",
+                      "vacuousAssertionCount",
                       "expectCount",
                       "expectedAssertions",
                       "expectsAssertions",
@@ -3718,6 +3800,11 @@
                 "$ref": "#/definitions/Annotation"
               },
               "type": "array"
+            },
+            "assertionCount": {
+              "description": "Recognized assertion calls written in the body: `expect()`, `assert`, Chai `assert.*` and Cypress `.should()`.",
+              "minimum": 0,
+              "type": "integer"
             },
             "bodyHash": {
               "anyOf": [
@@ -4207,6 +4294,16 @@
                 "type": "string"
               },
               "type": "array"
+            },
+            "vacuousAssertionCount": {
+              "description": "Recognized assertions that always pass regardless of runtime behavior, such as `expect(true).toBe(true)` or `expect(x).toBe(x)`.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "weakAssertionCount": {
+              "description": "Non-vacuous recognized assertions that check only presence, truthiness or broad type, such as `toBeDefined()`.",
+              "minimum": 0,
+              "type": "integer"
             }
           },
           "required": [
@@ -4270,6 +4367,9 @@
             "repeatsConfigText",
             "fixtures",
             "hasAssertionCall",
+            "assertionCount",
+            "weakAssertionCount",
+            "vacuousAssertionCount",
             "expectCount",
             "expectedAssertions",
             "expectsAssertions",
@@ -4374,6 +4474,9 @@
             "added": {
               "type": "number"
             },
+            "assertionsWeakened": {
+              "type": "number"
+            },
             "bodyChanged": {
               "type": "number"
             },
@@ -4422,6 +4525,7 @@
             "reEnabled",
             "stateChanged",
             "tagsChanged",
+            "assertionsWeakened",
             "metadataChanged",
             "changed",
             "unchanged"
@@ -4460,6 +4564,1501 @@
       "type": "object"
     },
     "title": "Diff inventories"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Diff tests against git ref"
+    },
+    "description": "Compares the test suite at a git ref (such as \"main\", \"origin/main\" or \"HEAD~1\") against the current working tree or another git ref, without running tests or modifying project files. Catches added, removed, renamed, moved, newly skipped tests and weakened or vacuous assertions (assertionsWeakened). Follow nextCursor for more changes. Example: {\"baseRef\":\"origin/main\"}.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "baseRef": {
+          "description": "Git ref for the base revision, such as \"main\", \"origin/main\", \"HEAD~1\" or a commit SHA.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "cursor": {
+          "description": "nextCursor from the previous answer, for the next page. Keep the other arguments the same.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "directory": {
+          "description": "A folder inside the project to scan, relative to its root, such as \"packages/web\". Default: the root.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "expandCases": {
+          "description": "Lists each case of a .each or .for table and each pass of a loop as its own test, with the name the runner gives it and caseIndex, as the runner registers them. Ids differ from those without it, so pass the same value to get_tests. Default: false, one test per declaration with caseCount.",
+          "type": "boolean"
+        },
+        "framework": {
+          "description": "The test runner. Default: the one the server was started with, otherwise the one the project in `directory` uses.",
+          "enum": [
+            "playwright",
+            "vitest",
+            "jest",
+            "mocha",
+            "jasmine",
+            "cypress",
+            "webdriverio",
+            "node",
+            "bun"
+          ],
+          "type": "string"
+        },
+        "headRef": {
+          "description": "Optional git ref for the head revision. Omit to compare against the current working tree.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "description": "The most items to return.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "patterns": {
+          "description": "Globs of the test files, relative to `directory`, such as [\"tests/**/*.spec.ts\"]. Default: the ones the server was started with, or without them the files the configs in `directory` and below it run.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "testPackages": {
+          "description": "Additional package specifiers whose exports are read as this framework's test and assertion functions, such as [\"@nuxt/test-utils/playwright\"] or [\"@fast-check/jest\"].",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "baseRef"
+      ],
+      "type": "object"
+    },
+    "name": "diff_git",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Annotation": {
+          "properties": {
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "lineStart": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "type": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "description",
+            "lineStart"
+          ],
+          "type": "object"
+        },
+        "ChangeKind": {
+          "anyOf": [
+            {
+              "enum": [
+                "added",
+                "removed",
+                "moved",
+                "renamed",
+                "bodyChanged",
+                "dependenciesChanged",
+                "newlySkipped",
+                "reEnabled",
+                "stateChanged",
+                "tagsChanged",
+                "assertionsWeakened",
+                "metadataChanged"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Changes a comparison can report; one matched test can have several. Other values may be added in later releases."
+        },
+        "DeclaredAt": {
+          "properties": {
+            "columnStart": {
+              "description": "In UTF-16 code units.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "lineStart": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "relativeFilePath": {
+              "description": "The helper's file, from the project root.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "relativeFilePath",
+            "lineStart",
+            "columnStart"
+          ],
+          "type": "object"
+        },
+        "FixedWaits": {
+          "properties": {
+            "hasNonLiteral": {
+              "description": "At least one recognized wait has a nonliteral or missing duration.",
+              "type": "boolean"
+            },
+            "hasVariableCount": {
+              "description": "A wait occurs under a branch or loop, possibly in a helper called there.",
+              "type": "boolean"
+            },
+            "perTestMs": {
+              "description": "Literal milliseconds in the body and per-test hooks, including calls to project helpers.",
+              "type": "number"
+            },
+            "sharedHookMs": {
+              "description": "Literal milliseconds in enclosing beforeAll and afterAll hooks, shared across tests.",
+              "type": "number"
+            },
+            "traversalLimited": {
+              "description": "Recursion or the helper traversal budget prevented following a call.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "perTestMs",
+            "sharedHookMs",
+            "hasNonLiteral",
+            "hasVariableCount",
+            "traversalLimited"
+          ],
+          "type": "object"
+        },
+        "Framework": {
+          "anyOf": [
+            {
+              "enum": [
+                "playwright",
+                "vitest",
+                "jest",
+                "mocha",
+                "jasmine",
+                "cypress",
+                "webdriverio",
+                "node",
+                "bun"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "HookCounts": {
+          "description": "How many hooks of each kind are registered, including by helper functions called there.",
+          "properties": {
+            "afterAll": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "afterEach": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "aroundAll": {
+              "description": "Vitest only.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "aroundEach": {
+              "description": "Vitest only.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "beforeAll": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "beforeEach": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "beforeAll",
+            "beforeEach",
+            "afterEach",
+            "afterAll",
+            "aroundEach",
+            "aroundAll"
+          ],
+          "type": "object"
+        },
+        "MatchMethod": {
+          "anyOf": [
+            {
+              "enum": [
+                "id",
+                "bodyHash",
+                "bodyHashAndFile",
+                "bodyHashAndSuite",
+                "bodyHashAndDependencies"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The evidence that two records identify the same test; null for an addition or removal. Other values may be added in later releases."
+        },
+        "MetaValue": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "$ref": "#/definitions/MetaValue"
+              },
+              "type": "array"
+            },
+            {
+              "additionalProperties": {
+                "$ref": "#/definitions/MetaValue"
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "SettingSource": {
+          "anyOf": [
+            {
+              "enum": [
+                "test",
+                "suite",
+                "file",
+                "config"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Where a test's run setting comes from: the test, a describe around it, the file, or the config its file uses. Other values may be added in later releases."
+        },
+        "StateSource": {
+          "anyOf": [
+            {
+              "enum": [
+                "test",
+                "suite",
+                "file",
+                "config"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Where a test's state is set: on the test, on a describe around it, at file level, or by a Vitest tag the config defines. Other values may be added in later releases."
+        },
+        "Step": {
+          "properties": {
+            "depth": {
+              "description": "0 for a step directly in the test, 1 for a step inside it, and so on.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "hasDynamicTitle": {
+              "type": "boolean"
+            },
+            "isSkipped": {
+              "description": "Declared with `test.step.skip()`.",
+              "type": "boolean"
+            },
+            "lineStart": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "title": {
+              "description": "The title, or its source text when it can't be worked out.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "hasDynamicTitle",
+            "lineStart",
+            "depth",
+            "isSkipped"
+          ],
+          "type": "object"
+        },
+        "TestChange": {
+          "anyOf": [
+            {
+              "properties": {
+                "after": {
+                  "$ref": "#/definitions/TestRecord"
+                },
+                "before": {
+                  "$ref": "#/definitions/TestRecord"
+                },
+                "changedFields": {
+                  "description": "Changed record keys, excluding locations and ids. Hashes are included only when comparable.",
+                  "items": {
+                    "enum": [
+                      "fixedWaits",
+                      "id",
+                      "bodyHash",
+                      "dependencyHash",
+                      "dependencies",
+                      "hasUnfollowedDependencies",
+                      "dependencyGlobs",
+                      "unfollowedDependencies",
+                      "suiteId",
+                      "parentTestId",
+                      "suitePath",
+                      "relativeFilePath",
+                      "fileName",
+                      "lineStart",
+                      "lineEnd",
+                      "columnStart",
+                      "columnEnd",
+                      "declaredAt",
+                      "title",
+                      "titleWithoutTags",
+                      "hasDynamicTitle",
+                      "fullName",
+                      "isTypeTest",
+                      "state",
+                      "isActive",
+                      "isSkipped",
+                      "isFixme",
+                      "isTodo",
+                      "isExpectedToFail",
+                      "isNotLoaded",
+                      "isOnly",
+                      "isConditional",
+                      "condition",
+                      "reason",
+                      "hasDynamicReason",
+                      "stateSource",
+                      "stateLine",
+                      "isParallel",
+                      "isSerial",
+                      "tags",
+                      "annotations",
+                      "comments",
+                      "locks",
+                      "meta",
+                      "hooks",
+                      "timeout",
+                      "isSlow",
+                      "slowCondition",
+                      "retries",
+                      "retryDelay",
+                      "retryCondition",
+                      "repeats",
+                      "timeoutSource",
+                      "retriesSource",
+                      "repeatsSource",
+                      "timeoutConfigText",
+                      "retriesConfigText",
+                      "repeatsConfigText",
+                      "fixtures",
+                      "hasAssertionCall",
+                      "assertionCount",
+                      "weakAssertionCount",
+                      "vacuousAssertionCount",
+                      "expectCount",
+                      "expectedAssertions",
+                      "expectsAssertions",
+                      "hasEmptyBody",
+                      "steps",
+                      "isBenchmark",
+                      "isParameterized",
+                      "caseCount",
+                      "caseIndex",
+                      "isInLoop",
+                      "isInCondition",
+                      "isInFunction",
+                      "projects"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kinds": {
+                  "items": {
+                    "$ref": "#/definitions/ChangeKind"
+                  },
+                  "type": "array"
+                },
+                "match": {
+                  "$ref": "#/definitions/MatchMethod"
+                }
+              },
+              "required": [
+                "after",
+                "before",
+                "changedFields",
+                "kinds",
+                "match"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "after": {
+                  "type": "null"
+                },
+                "before": {
+                  "$ref": "#/definitions/TestRecord"
+                },
+                "changedFields": {
+                  "description": "Changed record keys, excluding locations and ids. Hashes are included only when comparable.",
+                  "items": {
+                    "enum": [
+                      "fixedWaits",
+                      "id",
+                      "bodyHash",
+                      "dependencyHash",
+                      "dependencies",
+                      "hasUnfollowedDependencies",
+                      "dependencyGlobs",
+                      "unfollowedDependencies",
+                      "suiteId",
+                      "parentTestId",
+                      "suitePath",
+                      "relativeFilePath",
+                      "fileName",
+                      "lineStart",
+                      "lineEnd",
+                      "columnStart",
+                      "columnEnd",
+                      "declaredAt",
+                      "title",
+                      "titleWithoutTags",
+                      "hasDynamicTitle",
+                      "fullName",
+                      "isTypeTest",
+                      "state",
+                      "isActive",
+                      "isSkipped",
+                      "isFixme",
+                      "isTodo",
+                      "isExpectedToFail",
+                      "isNotLoaded",
+                      "isOnly",
+                      "isConditional",
+                      "condition",
+                      "reason",
+                      "hasDynamicReason",
+                      "stateSource",
+                      "stateLine",
+                      "isParallel",
+                      "isSerial",
+                      "tags",
+                      "annotations",
+                      "comments",
+                      "locks",
+                      "meta",
+                      "hooks",
+                      "timeout",
+                      "isSlow",
+                      "slowCondition",
+                      "retries",
+                      "retryDelay",
+                      "retryCondition",
+                      "repeats",
+                      "timeoutSource",
+                      "retriesSource",
+                      "repeatsSource",
+                      "timeoutConfigText",
+                      "retriesConfigText",
+                      "repeatsConfigText",
+                      "fixtures",
+                      "hasAssertionCall",
+                      "assertionCount",
+                      "weakAssertionCount",
+                      "vacuousAssertionCount",
+                      "expectCount",
+                      "expectedAssertions",
+                      "expectsAssertions",
+                      "hasEmptyBody",
+                      "steps",
+                      "isBenchmark",
+                      "isParameterized",
+                      "caseCount",
+                      "caseIndex",
+                      "isInLoop",
+                      "isInCondition",
+                      "isInFunction",
+                      "projects"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kinds": {
+                  "items": {
+                    "$ref": "#/definitions/ChangeKind"
+                  },
+                  "type": "array"
+                },
+                "match": {
+                  "type": "null"
+                }
+              },
+              "required": [
+                "after",
+                "before",
+                "changedFields",
+                "kinds",
+                "match"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "after": {
+                  "$ref": "#/definitions/TestRecord"
+                },
+                "before": {
+                  "type": "null"
+                },
+                "changedFields": {
+                  "description": "Changed record keys, excluding locations and ids. Hashes are included only when comparable.",
+                  "items": {
+                    "enum": [
+                      "fixedWaits",
+                      "id",
+                      "bodyHash",
+                      "dependencyHash",
+                      "dependencies",
+                      "hasUnfollowedDependencies",
+                      "dependencyGlobs",
+                      "unfollowedDependencies",
+                      "suiteId",
+                      "parentTestId",
+                      "suitePath",
+                      "relativeFilePath",
+                      "fileName",
+                      "lineStart",
+                      "lineEnd",
+                      "columnStart",
+                      "columnEnd",
+                      "declaredAt",
+                      "title",
+                      "titleWithoutTags",
+                      "hasDynamicTitle",
+                      "fullName",
+                      "isTypeTest",
+                      "state",
+                      "isActive",
+                      "isSkipped",
+                      "isFixme",
+                      "isTodo",
+                      "isExpectedToFail",
+                      "isNotLoaded",
+                      "isOnly",
+                      "isConditional",
+                      "condition",
+                      "reason",
+                      "hasDynamicReason",
+                      "stateSource",
+                      "stateLine",
+                      "isParallel",
+                      "isSerial",
+                      "tags",
+                      "annotations",
+                      "comments",
+                      "locks",
+                      "meta",
+                      "hooks",
+                      "timeout",
+                      "isSlow",
+                      "slowCondition",
+                      "retries",
+                      "retryDelay",
+                      "retryCondition",
+                      "repeats",
+                      "timeoutSource",
+                      "retriesSource",
+                      "repeatsSource",
+                      "timeoutConfigText",
+                      "retriesConfigText",
+                      "repeatsConfigText",
+                      "fixtures",
+                      "hasAssertionCall",
+                      "assertionCount",
+                      "weakAssertionCount",
+                      "vacuousAssertionCount",
+                      "expectCount",
+                      "expectedAssertions",
+                      "expectsAssertions",
+                      "hasEmptyBody",
+                      "steps",
+                      "isBenchmark",
+                      "isParameterized",
+                      "caseCount",
+                      "caseIndex",
+                      "isInLoop",
+                      "isInCondition",
+                      "isInFunction",
+                      "projects"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kinds": {
+                  "items": {
+                    "$ref": "#/definitions/ChangeKind"
+                  },
+                  "type": "array"
+                },
+                "match": {
+                  "type": "null"
+                }
+              },
+              "required": [
+                "after",
+                "before",
+                "changedFields",
+                "kinds",
+                "match"
+              ],
+              "type": "object"
+            }
+          ],
+          "description": "One addition, removal or changed test. Locations and records come from the saved scans unchanged."
+        },
+        "TestRecord": {
+          "description": "A test, with the effective values the runner applies, including those inherited from its describes.",
+          "properties": {
+            "annotations": {
+              "items": {
+                "$ref": "#/definitions/Annotation"
+              },
+              "type": "array"
+            },
+            "assertionCount": {
+              "description": "Recognized assertion calls written in the body: `expect()`, `assert`, Chai `assert.*` and Cypress `.should()`.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "bodyHash": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{16}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Hash of the test body, ignoring whitespace and comments: the test function, one passed by name, or the one a wrapper call receives; null when the test has none of these."
+            },
+            "caseCount": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "How many times the runner repeats the test: the cases of its own table times those of each describe table and the passes of each loop around it. Null when the scan can't work out a table or a loop's values, or the test is neither parameterized nor in a loop."
+            },
+            "caseIndex": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "With `expandCases`, which case of its own table, or pass of the innermost loop around it inside its describe, the test is, from 0, as Vitest's `%#` counts; null without `expandCases`, or when the test isn't one of several. The case of a describe table or loop around the describe is the describe's `caseIndex`."
+            },
+            "columnEnd": {
+              "description": "In UTF-16 code units.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "columnStart": {
+              "description": "In UTF-16 code units.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "comments": {
+              "description": "Comment lines directly above the test. By default only filled for tests that are not active.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "condition": {
+              "description": "Source text of the condition, shortened when long; null when unconditional.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "declaredAt": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DeclaredAt"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where a helper imported from another file writes the test; the record's location is then the call that registers it. Null for code written in the scanned file."
+            },
+            "dependencies": {
+              "description": "The files that went into `dependencyHash`, the test's own included, sorted, with `/` separators.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "dependencyGlobs": {
+              "description": "Root-relative Vite module patterns, grouped by call. Within each group a leading ! excludes matching paths.",
+              "items": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "dependencyHash": {
+              "description": "Hash of everything the test runs in the project: its call, the hooks, options and code of the file and of every describe around it, and the functions, classes, constants and modules these use, followed through imports. Ignores whitespace and comments. Installed packages are not in it.",
+              "pattern": "^[0-9a-f]{16}$",
+              "type": "string"
+            },
+            "expectCount": {
+              "description": "Calls of `expect()`, `expect.soft()` and `expect.poll()` written in the body, each counted once.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "expectedAssertions": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Vitest `expect.assertions(n)` in the body."
+            },
+            "expectsAssertions": {
+              "description": "Vitest `expect.hasAssertions()` in the body.",
+              "type": "boolean"
+            },
+            "fileName": {
+              "type": "string"
+            },
+            "fixedWaits": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/FixedWaits"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Playwright page.waitForTimeout call-site totals; null for other frameworks and older saved scans."
+            },
+            "fixtures": {
+              "description": "Names the test function takes from its context, then those of the `beforeEach`, `afterEach` and `aroundEach` hooks around it, once each. Vitest's own context keys, such as `expect` and `task`, are left out.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "fullName": {
+              "description": "`suitePath` and `title` joined with \" > \".",
+              "type": "string"
+            },
+            "hasAssertionCall": {
+              "description": "True for a recognized assertion call in the body, false for an inspected body free of calls, null when unknown.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "hasDynamicReason": {
+              "description": "The reason could not be worked out to a string, so `reason` holds its source text.",
+              "type": "boolean"
+            },
+            "hasDynamicTitle": {
+              "description": "The title could not be resolved to a fixed string, so `title` holds its source text.",
+              "type": "boolean"
+            },
+            "hasEmptyBody": {
+              "description": "The test function has no statements, comments aside.",
+              "type": "boolean"
+            },
+            "hasUnfollowedDependencies": {
+              "description": "Something the test reaches couldn't be followed, so a change there doesn't change `dependencyHash`.",
+              "type": "boolean"
+            },
+            "hooks": {
+              "$ref": "#/definitions/HookCounts",
+              "description": "Every hook that runs around the test: those of the file and of each describe around it."
+            },
+            "id": {
+              "description": "Derived from the file path, the describe titles, the title and its position among tests with the same title.",
+              "pattern": "^[0-9a-f]{16}$",
+              "type": "string"
+            },
+            "isActive": {
+              "description": "True only for state active; false does not establish that the test never executes.",
+              "type": "boolean"
+            },
+            "isBenchmark": {
+              "description": "Vitest 5 benchmark: in a benchmark file, or using the `bench` fixture. Plain `vitest` doesn't run it.",
+              "type": "boolean"
+            },
+            "isConditional": {
+              "description": "The state applies only when a condition holds, as with `test.skip(condition)` or `skipIf`.",
+              "type": "boolean"
+            },
+            "isExpectedToFail": {
+              "type": "boolean"
+            },
+            "isFixme": {
+              "type": "boolean"
+            },
+            "isInCondition": {
+              "description": "Declared inside `if`, `?:`, `&&`, `switch` or a `catch` block.",
+              "type": "boolean"
+            },
+            "isInFunction": {
+              "description": "Declared inside a plain function.",
+              "type": "boolean"
+            },
+            "isInLoop": {
+              "description": "Declared inside a loop, `forEach` or `map`.",
+              "type": "boolean"
+            },
+            "isNotLoaded": {
+              "description": "The runner did not load this test, possibly because its describe failed; a diagnostic at `stateLine` says why.",
+              "type": "boolean"
+            },
+            "isOnly": {
+              "description": "The test is selected by a `.only`, following the runner's focus rules.",
+              "type": "boolean"
+            },
+            "isParallel": {
+              "description": "Both `isParallel` and `isSerial` false means the framework's default mode.",
+              "type": "boolean"
+            },
+            "isParameterized": {
+              "description": "Declared with `.each` or `.for`, or inside a describe declared with them, so the runner repeats it.",
+              "type": "boolean"
+            },
+            "isSerial": {
+              "type": "boolean"
+            },
+            "isSkipped": {
+              "type": "boolean"
+            },
+            "isSlow": {
+              "description": "Playwright `test.slow()` applies: the runner triples the timeout.",
+              "type": "boolean"
+            },
+            "isTodo": {
+              "type": "boolean"
+            },
+            "isTypeTest": {
+              "description": "Declared in a Vitest type test file (`*.test-d.ts`, `*.spec-d.ts`).",
+              "type": "boolean"
+            },
+            "lineEnd": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "lineStart": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "locks": {
+              "description": "From the test, its describes and the `test.describe.configure()` calls around it. Playwright only.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "meta": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "$ref": "#/definitions/MetaValue"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Merged from the describes and the test. Vitest only; literal values only."
+            },
+            "parentTestId": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{16}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The test whose body declares this one as a subtest, which `node:test` runs while it runs that test; null for every other test."
+            },
+            "projects": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Names of the projects that run the test, of the config its file uses, after each project's files and Playwright's `grep` and `grepInvert`. `[]` when no project runs it; null when there is no config, or the scan can't tell."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "relativeFilePath": {
+              "description": "Path from the project root, with `/` separators.",
+              "type": "string"
+            },
+            "repeats": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "How many times the runner runs the test again after the first run: Vitest's or Bun's `repeats`, or Playwright's `repeatEach` from the config less one."
+            },
+            "repeatsConfigText": {
+              "description": "The config's source text for `repeats`, Playwright's `repeatEach`, read as `timeoutConfigText` is.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "repeatsSource": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SettingSource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where `repeats` comes from, read as `timeoutSource` is."
+            },
+            "retries": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Effective retry count from the test, suite, file or config; null when absent or unknown. See retriesSource."
+            },
+            "retriesConfigText": {
+              "description": "The config's source text for `retries`, read as `timeoutConfigText` is.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "retriesSource": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SettingSource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where `retries`, `retryDelay` and `retryCondition` come from, read as `timeoutSource` is."
+            },
+            "retryCondition": {
+              "description": "Vitest only: source text of the `retry` object's `condition`, a RegExp or a function.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "retryDelay": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Milliseconds between retries: Vitest's from the `retry` object (4.1), Jest's from `waitBeforeRetry` of `jest.retryTimes()` (30.0); null otherwise."
+            },
+            "slowCondition": {
+              "description": "Source text of the condition of the `test.slow()` that applies; null when unconditional or not slow.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "state": {
+              "$ref": "#/definitions/TestState"
+            },
+            "stateLine": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The line that sets the state; null for active tests."
+            },
+            "stateSource": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/StateSource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "null for active tests."
+            },
+            "steps": {
+              "description": "Playwright `test.step()` and `test.step.skip()` calls in the body, in source order.",
+              "items": {
+                "$ref": "#/definitions/Step"
+              },
+              "type": "array"
+            },
+            "suiteId": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{16}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The nearest describe; null outside any describe."
+            },
+            "suitePath": {
+              "description": "Titles of the describes around the test, and of the tests a subtest is declared in, outermost first.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "tags": {
+              "description": "From the test and every describe around it, outermost first, without duplicates.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "timeout": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "In milliseconds: the last `test.setTimeout()` in the body or a `beforeEach`, otherwise the nearest describe or file that sets one, otherwise the config. Null when none sets it, so the runner's default applies."
+            },
+            "timeoutConfigText": {
+              "description": "The config's source text for `timeout` when the config sets it under a condition, as in `process.env.CI ? 60_000 : 30_000`, shortened when long; null otherwise.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "timeoutSource": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SettingSource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where `timeout` comes from; null when nothing sets it. A null `timeout` from the config means the config sets it, but its projects set different values or the value depends on a condition, as in `process.env.CI ? 2 : 0`."
+            },
+            "title": {
+              "description": "As the runner shows it, tags included.",
+              "type": "string"
+            },
+            "titleWithoutTags": {
+              "description": "`title` with `@tag` words removed and spaces tidied.",
+              "type": "string"
+            },
+            "unfollowedDependencies": {
+              "description": "Where the test reaches what couldn't be followed: the file and line of each place, as `support/venues.ts:2`, sorted; empty when `hasUnfollowedDependencies` is false. A `dependency-not-followed` warning at the place says what it is.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "vacuousAssertionCount": {
+              "description": "Recognized assertions that always pass regardless of runtime behavior, such as `expect(true).toBe(true)` or `expect(x).toBe(x)`.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "weakAssertionCount": {
+              "description": "Non-vacuous recognized assertions that check only presence, truthiness or broad type, such as `toBeDefined()`.",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "fixedWaits",
+            "id",
+            "bodyHash",
+            "dependencyHash",
+            "dependencies",
+            "hasUnfollowedDependencies",
+            "dependencyGlobs",
+            "unfollowedDependencies",
+            "suiteId",
+            "parentTestId",
+            "suitePath",
+            "relativeFilePath",
+            "fileName",
+            "lineStart",
+            "lineEnd",
+            "columnStart",
+            "columnEnd",
+            "declaredAt",
+            "title",
+            "titleWithoutTags",
+            "hasDynamicTitle",
+            "fullName",
+            "isTypeTest",
+            "state",
+            "isActive",
+            "isSkipped",
+            "isFixme",
+            "isTodo",
+            "isExpectedToFail",
+            "isNotLoaded",
+            "isOnly",
+            "isConditional",
+            "condition",
+            "reason",
+            "hasDynamicReason",
+            "stateSource",
+            "stateLine",
+            "isParallel",
+            "isSerial",
+            "tags",
+            "annotations",
+            "comments",
+            "locks",
+            "meta",
+            "hooks",
+            "timeout",
+            "isSlow",
+            "slowCondition",
+            "retries",
+            "retryDelay",
+            "retryCondition",
+            "repeats",
+            "timeoutSource",
+            "retriesSource",
+            "repeatsSource",
+            "timeoutConfigText",
+            "retriesConfigText",
+            "repeatsConfigText",
+            "fixtures",
+            "hasAssertionCall",
+            "assertionCount",
+            "weakAssertionCount",
+            "vacuousAssertionCount",
+            "expectCount",
+            "expectedAssertions",
+            "expectsAssertions",
+            "hasEmptyBody",
+            "steps",
+            "isBenchmark",
+            "isParameterized",
+            "caseCount",
+            "caseIndex",
+            "isInLoop",
+            "isInCondition",
+            "isInFunction",
+            "projects"
+          ],
+          "type": "object"
+        },
+        "TestState": {
+          "anyOf": [
+            {
+              "enum": [
+                "active",
+                "skip",
+                "fixme",
+                "todo",
+                "expectedToFail",
+                "notLoaded"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The state the runner applies to a test, after describes and file-level calls are taken into account. `notLoaded`: the runner refuses to load the file, so none of its tests run. Other values may be added in later releases."
+        },
+        "Tool": {
+          "properties": {
+            "name": {
+              "const": "test-inventory",
+              "type": "string"
+            },
+            "version": {
+              "description": "Version of test-inventory that produced the output.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "version"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "afterToolVersion": {
+          "type": "string"
+        },
+        "baseCommit": {
+          "description": "Resolved 40-character git commit SHA of baseRef.",
+          "type": "string"
+        },
+        "beforeToolVersion": {
+          "type": "string"
+        },
+        "changes": {
+          "items": {
+            "$ref": "#/definitions/TestChange"
+          },
+          "type": "array"
+        },
+        "framework": {
+          "$ref": "#/definitions/Framework"
+        },
+        "hashesComparable": {
+          "type": "boolean"
+        },
+        "headCommit": {
+          "anyOf": [
+            {
+              "description": "Resolved 40-character git commit SHA of headRef, or null when comparing the working tree.",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hint": {
+          "anyOf": [
+            {
+              "description": "What to do next, when there is something to say.",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "description": "Pass it as `cursor` for the next page; null on the last.",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "schemaVersion": {
+          "const": 1,
+          "type": "integer"
+        },
+        "summary": {
+          "description": "Category counts overlap; changed counts matched tests, while unchanged counts matches with no changes.",
+          "properties": {
+            "added": {
+              "type": "number"
+            },
+            "assertionsWeakened": {
+              "type": "number"
+            },
+            "bodyChanged": {
+              "type": "number"
+            },
+            "changed": {
+              "type": "number"
+            },
+            "dependenciesChanged": {
+              "type": "number"
+            },
+            "metadataChanged": {
+              "type": "number"
+            },
+            "moved": {
+              "type": "number"
+            },
+            "newlySkipped": {
+              "type": "number"
+            },
+            "reEnabled": {
+              "type": "number"
+            },
+            "removed": {
+              "type": "number"
+            },
+            "renamed": {
+              "type": "number"
+            },
+            "stateChanged": {
+              "type": "number"
+            },
+            "tagsChanged": {
+              "type": "number"
+            },
+            "unchanged": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "added",
+            "removed",
+            "moved",
+            "renamed",
+            "bodyChanged",
+            "dependenciesChanged",
+            "newlySkipped",
+            "reEnabled",
+            "stateChanged",
+            "tagsChanged",
+            "assertionsWeakened",
+            "metadataChanged",
+            "changed",
+            "unchanged"
+          ],
+          "type": "object"
+        },
+        "tool": {
+          "$ref": "#/definitions/Tool"
+        },
+        "total": {
+          "description": "All matching items, on every page.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "tool",
+        "framework",
+        "baseCommit",
+        "headCommit",
+        "beforeToolVersion",
+        "afterToolVersion",
+        "hashesComparable",
+        "summary",
+        "changes",
+        "warnings",
+        "total",
+        "nextCursor",
+        "hint"
+      ],
+      "type": "object"
+    },
+    "title": "Diff tests against git ref"
   },
   {
     "annotations": {
@@ -4521,6 +6120,15 @@
         },
         "related": {
           "description": "Changed files relative to the server root, as git diff --name-only writes them.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "testPackages": {
+          "description": "Additional package specifiers whose exports are read as this framework's test and assertion functions, such as [\"@nuxt/test-utils/playwright\"] or [\"@fast-check/jest\"].",
           "items": {
             "minLength": 1,
             "type": "string"

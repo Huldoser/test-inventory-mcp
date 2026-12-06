@@ -18,6 +18,7 @@ export interface ScanArguments {
   framework?: Framework;
   patterns?: string[];
   expandCases?: boolean;
+  testPackages?: string[];
 }
 
 /** Containment by path components, including a filesystem root and Windows drive roots. */
@@ -89,7 +90,14 @@ export async function scanProject(config: ServerConfig, args: ScanArguments, sig
   const root = args.directory === undefined ? config.root : await directoryIn(config.root, args.directory);
   const patterns = args.patterns ?? (config.patterns.length > 0 ? config.patterns : undefined);
   try {
-    const inventory = await scan({ root, patterns, framework, expandCases: args.expandCases, signal });
+    const inventory = await scan({
+      root,
+      patterns,
+      framework,
+      expandCases: args.expandCases,
+      testPackages: args.testPackages,
+      signal,
+    });
     const files = new Set([
       ...inventory.files.map((file) => file.relativeFilePath),
       ...inventory.configs.map((file) => file.relativeFilePath),
