@@ -1,5 +1,11 @@
 # test-inventory-mcp
 
+## 0.14.0
+
+### Minor Changes
+
+- [#79](https://github.com/Huldoser/test-inventory-mcp/pull/79) [`112146d`](https://github.com/Huldoser/test-inventory-mcp/commit/112146dfc539e537635be840d6e5e353031b3914) - Added `diff_git` to compare tests against a git ref (`baseRef`, and optional `headRef` or working tree) without saving JSON inventories first, catching newly skipped, removed and weakened assertions (`assertionsWeakened`). Added `testPackages` to every scan tool and updated the `test-inventory` dependency to `^0.14.0` (exposing `assertionCount`, `weakAssertionCount` and `vacuousAssertionCount` on test records).
+
 ## 0.13.1
 
 ### Patch Changes
