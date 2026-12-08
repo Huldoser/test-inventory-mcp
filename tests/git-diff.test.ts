@@ -43,8 +43,8 @@ interface DiffGitAnswer extends Omit<InventoryDiff, 'clones'> {
   hint: string | null;
 }
 
-describe('diff_git and testPackages', () => {
-  it('compares a git ref against the working tree and another git ref, catching newly skipped and weakened assertions', async () => {
+describe('diff_git, testPackages and assertionHelpers', () => {
+  it('compares a git ref against the working tree and another git ref, catching newly skipped, removed and weakened assertions', async () => {
     const repo = makeTempDir('ti-mcp-git-');
     git(['init', '-b', 'main'], repo);
     mkdirSync(path.join(repo, 'tests'), { recursive: true });
@@ -54,6 +54,7 @@ describe('diff_git and testPackages', () => {
       `import { expect, test } from 'vitest';
 test('prices limit order', () => { expect(price).toBe(100); });
 test('cancels open order', () => { expect(status).toBe('cancelled'); });
+test('routes market order', () => { expect(route).toBe('primary'); });
 `,
     );
     // Include a symlink to verify symlinks in commits are skipped cleanly.
@@ -62,7 +63,7 @@ test('cancels open order', () => { expect(status).toBe('cancelled'); });
     git(['commit', '-m', 'Initial tests'], repo);
     const baseSha = git(['rev-parse', 'HEAD'], repo);
 
-    // Working tree weakens one assertion and skips the other.
+    // Working tree weakens one assertion, skips one, and removes one.
     writeFileSync(
       path.join(repo, 'tests/orders.test.ts'),
       `import { expect, test } from 'vitest';
@@ -78,7 +79,8 @@ test.skip('cancels open order', () => { expect(status).toBe('cancelled'); });
       expect(workingDiff.headCommit).toBeNull();
       expect(workingDiff.summary.assertionsWeakened).toBe(1);
       expect(workingDiff.summary.newlySkipped).toBe(1);
-      expect(workingDiff.total).toBe(2);
+      expect(workingDiff.summary.removed).toBe(1);
+      expect(workingDiff.total).toBe(3);
       expect(workingDiff.hint).toBeNull();
 
       // Commit the head changes and compare two explicit refs.
@@ -118,6 +120,7 @@ test.skip('cancels open order', () => { expect(status).toBe('cancelled'); });
       path.join(repo, 'packages/web/tests/quotes.spec.ts'),
       `import { test, expect } from '@nuxt/test-utils/playwright';
 test('streams live quotes', async () => { expect(1).toBe(1); });
+test('confirms order fill', async ({ ordersPage }) => { assertOrderFilled(order); await ordersPage.expectFilled(); });
 `,
     );
     git(['add', '-A'], repo);
@@ -129,12 +132,29 @@ test('streams live quotes', async () => { expect(1).toBe(1); });
       const diff = await call<DiffGitAnswer>(connection.client, 'diff_git', {
         baseRef: emptySha,
         testPackages: ['@nuxt/test-utils/playwright'],
+        assertionHelpers: ['assertOrderFilled', '*.expectFilled'],
       });
-      expect(diff.summary.added).toBe(1);
-      expect(diff.changes[0].after?.vacuousAssertionCount).toBe(1);
+      expect(diff.summary.added).toBe(2);
+      const quotesChange = diff.changes.find((change) => change.after?.fullName === 'streams live quotes');
+      const fillChange = diff.changes.find((change) => change.after?.fullName === 'confirms order fill');
+      expect(quotesChange?.after?.vacuousAssertionCount).toBe(1);
+      expect(fillChange?.after?.assertionCount).toBe(2);
+      expect(fillChange?.after?.hasAssertionCall).toBe(true);
+
+      const found = await call<{ tests: { assertionCount: number; hasAssertionCall: boolean | null }[] }>(
+        connection.client,
+        'find_tests',
+        {
+          grep: 'confirms order fill',
+          fields: ['assertionCount', 'hasAssertionCall'],
+          testPackages: ['@nuxt/test-utils/playwright'],
+          assertionHelpers: ['assertOrderFilled', '*.expectFilled'],
+        },
+      );
+      expect(found.tests).toEqual([expect.objectContaining({ assertionCount: 2, hasAssertionCall: true })]);
 
       const badRef = await callError(connection.client, 'diff_git', { baseRef: '--upload-pack=bad' });
-      expect(badRef).toContain('Invalid git ref');
+      expect(badRef).toContain('`baseRef` must be a git branch, tag or commit SHA.');
 
       const missingRef = await callError(connection.client, 'diff_git', { baseRef: 'refs/heads/does-not-exist' });
       expect(missingRef).toContain('Could not resolve git ref');

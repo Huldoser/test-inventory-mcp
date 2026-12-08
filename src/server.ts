@@ -90,6 +90,14 @@ const scanArguments = {
       "Additional package specifiers whose exports are read as this framework's test and assertion functions, " +
         'such as ["@nuxt/test-utils/playwright"] or ["@fast-check/jest"].',
     ),
+  assertionHelpers: z
+    .array(z.string().min(1))
+    .min(1)
+    .optional()
+    .describe(
+      'Custom assertion helper names counted as assertions, such as ["assertOrderFilled"], ' +
+        '["ordersPage.expectFilled"] or ["*.expectFilled"].',
+    ),
 };
 
 const testFilters = {
