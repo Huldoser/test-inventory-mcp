@@ -12,6 +12,15 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
+        "assertionHelpers": {
+          "description": "Custom assertion helper names counted as assertions, such as [\"assertOrderFilled\"], [\"ordersPage.expectFilled\"] or [\"*.expectFilled\"].",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
         "cursor": {
           "description": "nextCursor from the previous answer, for the next page. Keep the other arguments the same.",
           "minLength": 1,
@@ -582,6 +591,15 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
+        "assertionHelpers": {
+          "description": "Custom assertion helper names counted as assertions, such as [\"assertOrderFilled\"], [\"ordersPage.expectFilled\"] or [\"*.expectFilled\"].",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
         "cursor": {
           "description": "nextCursor from the previous answer, for the next page. Keep the other arguments the same.",
           "minLength": 1,
@@ -1637,6 +1655,15 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
+        "assertionHelpers": {
+          "description": "Custom assertion helper names counted as assertions, such as [\"assertOrderFilled\"], [\"ordersPage.expectFilled\"] or [\"*.expectFilled\"].",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
         "directory": {
           "description": "A folder inside the project to scan, relative to its root, such as \"packages/web\". Default: the root.",
           "minLength": 1,
@@ -2771,6 +2798,15 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
+        "assertionHelpers": {
+          "description": "Custom assertion helper names counted as assertions, such as [\"assertOrderFilled\"], [\"ordersPage.expectFilled\"] or [\"*.expectFilled\"].",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
         "codes": {
           "description": "Keeps problems with these codes.",
           "items": {
@@ -4578,6 +4614,15 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
+        "assertionHelpers": {
+          "description": "Custom assertion helper names counted as assertions, such as [\"assertOrderFilled\"], [\"ordersPage.expectFilled\"] or [\"*.expectFilled\"].",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
         "baseRef": {
           "description": "Git ref for the base revision, such as \"main\", \"origin/main\", \"HEAD~1\" or a commit SHA.",
           "minLength": 1,
@@ -6073,6 +6118,15 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
+        "assertionHelpers": {
+          "description": "Custom assertion helper names counted as assertions, such as [\"assertOrderFilled\"], [\"ordersPage.expectFilled\"] or [\"*.expectFilled\"].",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
         "cursor": {
           "description": "nextCursor from the previous answer, for the next page. Keep the other arguments the same.",
           "minLength": 1,

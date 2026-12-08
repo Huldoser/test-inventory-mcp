@@ -19,6 +19,7 @@ export interface ScanArguments {
   patterns?: string[];
   expandCases?: boolean;
   testPackages?: string[];
+  assertionHelpers?: string[];
 }
 
 /** Containment by path components, including a filesystem root and Windows drive roots. */
@@ -83,38 +84,54 @@ async function directoryIn(root: string, directory: string): Promise<string> {
   return real;
 }
 
-/** Scans what the arguments name, falling back to what the server was started with. */
-export async function scanProject(config: ServerConfig, args: ScanArguments, signal?: AbortSignal): Promise<Inventory> {
+/** Resolves and validates scan options from tool arguments against the server root. */
+export async function resolveScanOptions(config: ServerConfig, args: ScanArguments) {
   const framework = args.framework ?? config.framework ?? undefined;
   args.patterns?.forEach(checkPattern);
   const root = args.directory === undefined ? config.root : await directoryIn(config.root, args.directory);
   const patterns = args.patterns ?? (config.patterns.length > 0 ? config.patterns : undefined);
+  return {
+    root,
+    patterns,
+    framework,
+    expandCases: args.expandCases,
+    testPackages: args.testPackages,
+    assertionHelpers: args.assertionHelpers,
+  };
+}
+
+/** Verifies every scanned file path resolves inside the server's configured project root. */
+export async function assertFilesInside(
+  projectRoot: string,
+  scanRoot: string,
+  files: Iterable<string>,
+  signal?: AbortSignal,
+): Promise<void> {
+  for (const file of files) {
+    signal?.throwIfAborted();
+    const named = path.resolve(scanRoot, file);
+    // Missing dependencies already have scan diagnostics; no code from them can be in the answer.
+    const real = await realpath(named).catch(() => named);
+    if (!isInside(projectRoot, real)) {
+      throw new Error(
+        'The scan reaches a file outside the project, through a link or an import. ' +
+          'Pass patterns for files and dependencies inside the project, or start the server at their shared parent.',
+      );
+    }
+  }
+}
+
+/** Scans what the arguments name, falling back to what the server was started with. */
+export async function scanProject(config: ServerConfig, args: ScanArguments, signal?: AbortSignal): Promise<Inventory> {
+  const scanOptions = await resolveScanOptions(config, args);
   try {
-    const inventory = await scan({
-      root,
-      patterns,
-      framework,
-      expandCases: args.expandCases,
-      testPackages: args.testPackages,
-      signal,
-    });
+    const inventory = await scan({ ...scanOptions, signal });
     const files = new Set([
       ...inventory.files.map((file) => file.relativeFilePath),
       ...inventory.configs.map((file) => file.relativeFilePath),
       ...inventory.tests.flatMap((test) => test.dependencies),
     ]);
-    for (const file of files) {
-      signal?.throwIfAborted();
-      const named = path.resolve(root, file);
-      // Missing dependencies already have scan diagnostics; no code from them can be in the answer.
-      const real = await realpath(named).catch(() => named);
-      if (!isInside(config.root, real)) {
-        throw new Error(
-          'The scan reaches a file outside the project, through a link or an import. ' +
-            'Pass patterns for files and dependencies inside the project, or start the server at their shared parent.',
-        );
-      }
-    }
+    await assertFilesInside(config.root, scanOptions.root, files, signal);
     return inventory;
   } catch (error) {
     // A request the client cancelled stops the scan, with the reason the client gave.
