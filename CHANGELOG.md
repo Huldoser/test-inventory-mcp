@@ -1,5 +1,12 @@
 # test-inventory-mcp
 
+## 0.15.0
+
+### Minor Changes
+
+- [#83](https://github.com/Huldoser/test-inventory-mcp/pull/83) [`e653f70`](https://github.com/Huldoser/test-inventory-mcp/commit/e653f70753586396574087eead513a056c099858) - - Add `assertionHelpers` scan argument across all scan tools and `diff_git` so custom assertion helpers (bare names, exact member chains, or `*.method` wildcards) count toward `assertionCount` and `hasAssertionCall`.
+  - Delegate `diff_git` git tree materialization to `test-inventory`'s `diffGit()` and require `test-inventory` `^0.15.0`.
+
 ## 0.14.0
 
 ### Minor Changes
