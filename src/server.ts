@@ -36,7 +36,7 @@ export const INSTRUCTIONS =
   'test files and configs and reports every test from its ' +
   'source code, without running anything: its state (active, skip, fixme, todo, expectedToFail, notLoaded), skip ' +
   'reasons and conditions, tags, annotations and location, the projects that run it, the hooks around it, timeouts ' +
-  'and retries and where they are set, fixtures, assertion counts and steps, and the files each test runs ' +
+  'and retries and where they are set, fixtures, assertion counts, fixed waits, unawaited async assertions and steps, and the files each test runs ' +
   '(dependencies, with dependencyHash). Use it for questions such as which tests are skipped and why, which tests ' +
   'carry a tag or a project runs, which tests retry or have no assertions, how many tests a file has, whether a ' +
   '.only was left in that forbidOnly or allowOnly fails in CI, or which tests a change can affect (related, with the changed ' +
