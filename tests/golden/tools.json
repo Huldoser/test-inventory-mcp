@@ -681,6 +681,7 @@
               "assertionCount",
               "weakAssertionCount",
               "vacuousAssertionCount",
+              "unawaitedAssertionCount",
               "expectCount",
               "expectedAssertions",
               "expectsAssertions",
@@ -855,7 +856,7 @@
         "FixedWaits": {
           "properties": {
             "hasNonLiteral": {
-              "description": "At least one recognized wait has a nonliteral or missing duration.",
+              "description": "At least one recognized wait has an unresolved or missing duration.",
               "type": "boolean"
             },
             "hasVariableCount": {
@@ -863,11 +864,11 @@
               "type": "boolean"
             },
             "perTestMs": {
-              "description": "Literal milliseconds in the body and per-test hooks, including calls to project helpers.",
+              "description": "Resolved milliseconds in the body and per-test hooks, including calls to project helpers.",
               "type": "number"
             },
             "sharedHookMs": {
-              "description": "Literal milliseconds in enclosing beforeAll and afterAll hooks, shared across tests.",
+              "description": "Resolved milliseconds in enclosing beforeAll, afterAll and aroundAll hooks, shared across tests.",
               "type": "number"
             },
             "traversalLimited": {
@@ -1242,7 +1243,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Playwright page.waitForTimeout call-site totals; null for other frameworks and older saved scans."
+                "description": "Fixed-wait and sleep call-site totals across the test body, hooks and project helpers; null for older saved scans."
               },
               "fixtures": {
                 "description": "Names the test function takes from its context, then those of the `beforeEach`, `afterEach` and `aroundEach` hooks around it, once each. Vitest's own context keys, such as `expect` and `task`, are left out.",
@@ -1598,6 +1599,11 @@
                 "description": "`title` with `@tag` words removed and spaces tidied.",
                 "type": "string"
               },
+              "unawaitedAssertionCount": {
+                "description": "Recognized async assertions called as bare statements without `await`, `return` or promise handling.",
+                "minimum": 0,
+                "type": "integer"
+              },
               "unfollowedDependencies": {
                 "description": "Where the test reaches what couldn't be followed: the file and line of each place, as `support/venues.ts:2`, sorted; empty when `hasUnfollowedDependencies` is false. A `dependency-not-followed` warning at the place says what it is.",
                 "items": {
@@ -1914,7 +1920,7 @@
         "FixedWaits": {
           "properties": {
             "hasNonLiteral": {
-              "description": "At least one recognized wait has a nonliteral or missing duration.",
+              "description": "At least one recognized wait has an unresolved or missing duration.",
               "type": "boolean"
             },
             "hasVariableCount": {
@@ -1922,11 +1928,11 @@
               "type": "boolean"
             },
             "perTestMs": {
-              "description": "Literal milliseconds in the body and per-test hooks, including calls to project helpers.",
+              "description": "Resolved milliseconds in the body and per-test hooks, including calls to project helpers.",
               "type": "number"
             },
             "sharedHookMs": {
-              "description": "Literal milliseconds in enclosing beforeAll and afterAll hooks, shared across tests.",
+              "description": "Resolved milliseconds in enclosing beforeAll, afterAll and aroundAll hooks, shared across tests.",
               "type": "number"
             },
             "traversalLimited": {
@@ -2238,7 +2244,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Playwright page.waitForTimeout call-site totals; null for other frameworks and older saved scans."
+              "description": "Fixed-wait and sleep call-site totals across the test body, hooks and project helpers; null for older saved scans."
             },
             "fixtures": {
               "description": "Names the test function takes from its context, then those of the `beforeEach`, `afterEach` and `aroundEach` hooks around it, once each. Vitest's own context keys, such as `expect` and `task`, are left out.",
@@ -2594,6 +2600,11 @@
               "description": "`title` with `@tag` words removed and spaces tidied.",
               "type": "string"
             },
+            "unawaitedAssertionCount": {
+              "description": "Recognized async assertions called as bare statements without `await`, `return` or promise handling.",
+              "minimum": 0,
+              "type": "integer"
+            },
             "unfollowedDependencies": {
               "description": "Where the test reaches what couldn't be followed: the file and line of each place, as `support/venues.ts:2`, sorted; empty when `hasUnfollowedDependencies` is false. A `dependency-not-followed` warning at the place says what it is.",
               "items": {
@@ -2676,6 +2687,7 @@
             "assertionCount",
             "weakAssertionCount",
             "vacuousAssertionCount",
+            "unawaitedAssertionCount",
             "expectCount",
             "expectedAssertions",
             "expectsAssertions",
@@ -3285,7 +3297,7 @@
         "FixedWaits": {
           "properties": {
             "hasNonLiteral": {
-              "description": "At least one recognized wait has a nonliteral or missing duration.",
+              "description": "At least one recognized wait has an unresolved or missing duration.",
               "type": "boolean"
             },
             "hasVariableCount": {
@@ -3293,11 +3305,11 @@
               "type": "boolean"
             },
             "perTestMs": {
-              "description": "Literal milliseconds in the body and per-test hooks, including calls to project helpers.",
+              "description": "Resolved milliseconds in the body and per-test hooks, including calls to project helpers.",
               "type": "number"
             },
             "sharedHookMs": {
-              "description": "Literal milliseconds in enclosing beforeAll and afterAll hooks, shared across tests.",
+              "description": "Resolved milliseconds in enclosing beforeAll, afterAll and aroundAll hooks, shared across tests.",
               "type": "number"
             },
             "traversalLimited": {
@@ -3564,6 +3576,7 @@
                       "assertionCount",
                       "weakAssertionCount",
                       "vacuousAssertionCount",
+                      "unawaitedAssertionCount",
                       "expectCount",
                       "expectedAssertions",
                       "expectsAssertions",
@@ -3676,6 +3689,7 @@
                       "assertionCount",
                       "weakAssertionCount",
                       "vacuousAssertionCount",
+                      "unawaitedAssertionCount",
                       "expectCount",
                       "expectedAssertions",
                       "expectsAssertions",
@@ -3788,6 +3802,7 @@
                       "assertionCount",
                       "weakAssertionCount",
                       "vacuousAssertionCount",
+                      "unawaitedAssertionCount",
                       "expectCount",
                       "expectedAssertions",
                       "expectsAssertions",
@@ -3968,7 +3983,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Playwright page.waitForTimeout call-site totals; null for other frameworks and older saved scans."
+              "description": "Fixed-wait and sleep call-site totals across the test body, hooks and project helpers; null for older saved scans."
             },
             "fixtures": {
               "description": "Names the test function takes from its context, then those of the `beforeEach`, `afterEach` and `aroundEach` hooks around it, once each. Vitest's own context keys, such as `expect` and `task`, are left out.",
@@ -4324,6 +4339,11 @@
               "description": "`title` with `@tag` words removed and spaces tidied.",
               "type": "string"
             },
+            "unawaitedAssertionCount": {
+              "description": "Recognized async assertions called as bare statements without `await`, `return` or promise handling.",
+              "minimum": 0,
+              "type": "integer"
+            },
             "unfollowedDependencies": {
               "description": "Where the test reaches what couldn't be followed: the file and line of each place, as `support/venues.ts:2`, sorted; empty when `hasUnfollowedDependencies` is false. A `dependency-not-followed` warning at the place says what it is.",
               "items": {
@@ -4406,6 +4426,7 @@
             "assertionCount",
             "weakAssertionCount",
             "vacuousAssertionCount",
+            "unawaitedAssertionCount",
             "expectCount",
             "expectedAssertions",
             "expectsAssertions",
@@ -4772,7 +4793,7 @@
         "FixedWaits": {
           "properties": {
             "hasNonLiteral": {
-              "description": "At least one recognized wait has a nonliteral or missing duration.",
+              "description": "At least one recognized wait has an unresolved or missing duration.",
               "type": "boolean"
             },
             "hasVariableCount": {
@@ -4780,11 +4801,11 @@
               "type": "boolean"
             },
             "perTestMs": {
-              "description": "Literal milliseconds in the body and per-test hooks, including calls to project helpers.",
+              "description": "Resolved milliseconds in the body and per-test hooks, including calls to project helpers.",
               "type": "number"
             },
             "sharedHookMs": {
-              "description": "Literal milliseconds in enclosing beforeAll and afterAll hooks, shared across tests.",
+              "description": "Resolved milliseconds in enclosing beforeAll, afterAll and aroundAll hooks, shared across tests.",
               "type": "number"
             },
             "traversalLimited": {
@@ -5051,6 +5072,7 @@
                       "assertionCount",
                       "weakAssertionCount",
                       "vacuousAssertionCount",
+                      "unawaitedAssertionCount",
                       "expectCount",
                       "expectedAssertions",
                       "expectsAssertions",
@@ -5163,6 +5185,7 @@
                       "assertionCount",
                       "weakAssertionCount",
                       "vacuousAssertionCount",
+                      "unawaitedAssertionCount",
                       "expectCount",
                       "expectedAssertions",
                       "expectsAssertions",
@@ -5275,6 +5298,7 @@
                       "assertionCount",
                       "weakAssertionCount",
                       "vacuousAssertionCount",
+                      "unawaitedAssertionCount",
                       "expectCount",
                       "expectedAssertions",
                       "expectsAssertions",
@@ -5455,7 +5479,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Playwright page.waitForTimeout call-site totals; null for other frameworks and older saved scans."
+              "description": "Fixed-wait and sleep call-site totals across the test body, hooks and project helpers; null for older saved scans."
             },
             "fixtures": {
               "description": "Names the test function takes from its context, then those of the `beforeEach`, `afterEach` and `aroundEach` hooks around it, once each. Vitest's own context keys, such as `expect` and `task`, are left out.",
@@ -5811,6 +5835,11 @@
               "description": "`title` with `@tag` words removed and spaces tidied.",
               "type": "string"
             },
+            "unawaitedAssertionCount": {
+              "description": "Recognized async assertions called as bare statements without `await`, `return` or promise handling.",
+              "minimum": 0,
+              "type": "integer"
+            },
             "unfollowedDependencies": {
               "description": "Where the test reaches what couldn't be followed: the file and line of each place, as `support/venues.ts:2`, sorted; empty when `hasUnfollowedDependencies` is false. A `dependency-not-followed` warning at the place says what it is.",
               "items": {
@@ -5893,6 +5922,7 @@
             "assertionCount",
             "weakAssertionCount",
             "vacuousAssertionCount",
+            "unawaitedAssertionCount",
             "expectCount",
             "expectedAssertions",
             "expectsAssertions",
