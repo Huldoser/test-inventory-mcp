@@ -1,5 +1,11 @@
 # test-inventory-mcp
 
+## 0.16.0
+
+### Minor Changes
+
+- [#85](https://github.com/Huldoser/test-inventory-mcp/pull/85) [`fdc8ac6`](https://github.com/Huldoser/test-inventory-mcp/commit/fdc8ac6cff924d511fe831e1bd6b1f7596ed7dda) - Require `test-inventory` `^0.16.0`, exposing `unawaitedAssertionCount` and cross-runner `fixedWaits` across all 9 runners in tool schemas and responses.
+
 ## 0.15.0
 
 ### Minor Changes
