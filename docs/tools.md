@@ -544,11 +544,11 @@ Response:
   "schemaVersion": 1,
   "tool": {
     "name": "test-inventory",
-    "version": "0.16.0"
+    "version": "0.17.0"
   },
   "framework": "playwright",
-  "beforeToolVersion": "0.16.0",
-  "afterToolVersion": "0.16.0",
+  "beforeToolVersion": "0.17.0",
+  "afterToolVersion": "0.17.0",
   "hashesComparable": true,
   "summary": {
     "added": 0,
@@ -837,13 +837,13 @@ Response:
   "schemaVersion": 1,
   "tool": {
     "name": "test-inventory",
-    "version": "0.16.0"
+    "version": "0.17.0"
   },
   "framework": "playwright",
   "baseCommit": "0ed07286c40f0d2a33804dabfb8a79cbe4c102b2",
   "headCommit": null,
-  "beforeToolVersion": "0.16.0",
-  "afterToolVersion": "0.16.0",
+  "beforeToolVersion": "0.17.0",
+  "afterToolVersion": "0.17.0",
   "hashesComparable": true,
   "summary": {
     "added": 0,
