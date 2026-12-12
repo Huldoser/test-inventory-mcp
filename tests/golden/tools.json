@@ -1477,7 +1477,7 @@
                 "description": "Where `retries`, `retryDelay` and `retryCondition` come from, read as `timeoutSource` is."
               },
               "retryCondition": {
-                "description": "Vitest only: source text of the `retry` object's `condition`, a RegExp or a function.",
+                "description": "Source text of a retry condition: Vitest's `retry` object `condition` (4.1), or Playwright's `retries` rule `condition`s (1.66).",
                 "type": [
                   "string",
                   "null"
@@ -2478,7 +2478,7 @@
               "description": "Where `retries`, `retryDelay` and `retryCondition` come from, read as `timeoutSource` is."
             },
             "retryCondition": {
-              "description": "Vitest only: source text of the `retry` object's `condition`, a RegExp or a function.",
+              "description": "Source text of a retry condition: Vitest's `retry` object `condition` (4.1), or Playwright's `retries` rule `condition`s (1.66).",
               "type": [
                 "string",
                 "null"
@@ -4217,7 +4217,7 @@
               "description": "Where `retries`, `retryDelay` and `retryCondition` come from, read as `timeoutSource` is."
             },
             "retryCondition": {
-              "description": "Vitest only: source text of the `retry` object's `condition`, a RegExp or a function.",
+              "description": "Source text of a retry condition: Vitest's `retry` object `condition` (4.1), or Playwright's `retries` rule `condition`s (1.66).",
               "type": [
                 "string",
                 "null"
@@ -5713,7 +5713,7 @@
               "description": "Where `retries`, `retryDelay` and `retryCondition` come from, read as `timeoutSource` is."
             },
             "retryCondition": {
-              "description": "Vitest only: source text of the `retry` object's `condition`, a RegExp or a function.",
+              "description": "Source text of a retry condition: Vitest's `retry` object `condition` (4.1), or Playwright's `retries` rule `condition`s (1.66).",
               "type": [
                 "string",
                 "null"

@@ -79,7 +79,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.5.0",
-    "test-inventory": "^0.16.0",
+    "test-inventory": "^0.17.0",
     "zod": "^4.6.7"
   }
 }
