@@ -1,5 +1,13 @@
 # test-inventory-mcp
 
+## 0.16.1
+
+### Patch Changes
+
+- [#90](https://github.com/Huldoser/test-inventory-mcp/pull/90) [`071b16f`](https://github.com/Huldoser/test-inventory-mcp/commit/071b16f9ef5bdd2a5f9c313a031192fa915fd669) - Require `test-inventory` `^0.17.0` for Playwright 1.66 conditional retries, Cypress 16.5 `.mts`/`.cts` config auto-discovery, Node.js `--experimental-test-tag-filter` script parsing, and `oxc-parser` 0.162.0.
+
+- [#89](https://github.com/Huldoser/test-inventory-mcp/pull/89) [`7d1cb46`](https://github.com/Huldoser/test-inventory-mcp/commit/7d1cb460037461ef9896805324e2f712935e3f99) - Update `@modelcontextprotocol/server` to `^2.5.0`.
+
 ## 0.16.0
 
 ### Minor Changes
