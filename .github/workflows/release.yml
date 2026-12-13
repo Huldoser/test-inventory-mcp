@@ -60,6 +60,7 @@ jobs:
       - run: npm ci --ignore-scripts
       # The tarball is tested here too, since the push to main that triggers a release runs CI in parallel.
       - run: npm test
+      - run: npm run test:pack
       - id: pack
         uses: changesets/action/pack@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
@@ -96,6 +97,22 @@ jobs:
         with:
           pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
 
-      - name: Publish MCP Registry metadata
-        if: steps.publish.outputs.published == 'true'
-        run: node scripts/publish-mcp.ts --publish
+  publish-mcp:
+    name: Publish MCP Registry metadata
+    needs: publish
+    if: needs.publish.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    environment: mcp-registry
+    permissions:
+      contents: read
+      id-token: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node scripts/publish-mcp.ts --publish

@@ -11,8 +11,9 @@ concurrency:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.ref_protected
     runs-on: ubuntu-latest
+    environment: mcp-registry
     timeout-minutes: 10
     permissions:
       contents: read
