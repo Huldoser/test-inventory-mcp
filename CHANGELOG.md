@@ -1,5 +1,11 @@
 # test-inventory-mcp
 
+## 0.17.0
+
+### Minor Changes
+
+- [#93](https://github.com/Huldoser/test-inventory-mcp/pull/93) [`f32ff0c`](https://github.com/Huldoser/test-inventory-mcp/commit/f32ff0c9918d4186ca8ff8692b3248ab574ccd8a) - Add `discover_runners` and `workspace_summary` tools powered by `test-inventory` 0.17.0's `discoverRunners()` and `scanWorkspace()` for multi-runner workspaces, including reconciled combined counts, per-runner breakdowns, and cross-runner `related` run commands.
+
 ## 0.16.1
 
 ### Patch Changes
