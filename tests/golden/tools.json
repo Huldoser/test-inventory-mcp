@@ -6366,5 +6366,653 @@
       "type": "object"
     },
     "title": "Get test run commands"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Discover test runners"
+    },
+    "description": "Lists every supported test runner detected in a directory (Playwright, Vitest, Jest, Mocha, Jasmine, Cypress, WebdriverIO, node:test or Bun) from package.json manifests, scripts and runner config files, without parsing test files or running anything. Use it first in a multi-runner or unfamiliar repository to see which runners exist before calling workspace_summary or a single-runner tool. Example: {}.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "directory": {
+          "description": "A folder inside the project to scan, relative to its root, such as \"packages/web\". Default: the root.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "discover_runners",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Framework": {
+          "anyOf": [
+            {
+              "enum": [
+                "playwright",
+                "vitest",
+                "jest",
+                "mocha",
+                "jasmine",
+                "cypress",
+                "webdriverio",
+                "node",
+                "bun"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "properties": {
+        "frameworks": {
+          "description": "Supported test runners detected under `directory`, in canonical order.",
+          "items": {
+            "$ref": "#/definitions/Framework"
+          },
+          "type": "array"
+        },
+        "hint": {
+          "anyOf": [
+            {
+              "description": "What to do next, when there is something to say.",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "frameworks",
+        "hint"
+      ],
+      "type": "object"
+    },
+    "title": "Discover test runners"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Workspace summary"
+    },
+    "description": "Scans every discovered test runner in a workspace (or the explicit frameworks list) in one call, reconciles overlapping files so non-owning runners do not double-count tests, and returns combined counts plus a per-runner breakdown of summaries, configs and scan errors, without running anything. Supports states, tags, grep and related filters across all runners; when related is given, also returns POSIX runner commands across every affected runner. Example: {\"states\": [\"skip\", \"fixme\"]}.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "assertionHelpers": {
+          "description": "Custom assertion helper names counted as assertions, such as [\"assertOrderFilled\"], [\"ordersPage.expectFilled\"] or [\"*.expectFilled\"].",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "directory": {
+          "description": "A folder inside the project to scan, relative to its root, such as \"packages/web\". Default: the root.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "expandCases": {
+          "description": "Lists each case of a .each or .for table and each pass of a loop as its own test, with the name the runner gives it and caseIndex, as the runner registers them. Ids differ from those without it, so pass the same value to get_tests. Default: false, one test per declaration with caseCount.",
+          "type": "boolean"
+        },
+        "frameworks": {
+          "description": "Test runners to scan. Default: every runner discovered in `directory` from package.json manifests, scripts and runner configs.",
+          "items": {
+            "enum": [
+              "playwright",
+              "vitest",
+              "jest",
+              "mocha",
+              "jasmine",
+              "cypress",
+              "webdriverio",
+              "node",
+              "bun"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "grep": {
+          "description": "Keeps tests whose fullName (describe titles and title joined with \" > \") matches this regular expression, ignoring case.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "patterns": {
+          "description": "Globs of the test files, relative to `directory`, such as [\"tests/**/*.spec.ts\"]. Default: the ones the server was started with, or without them the files the configs in `directory` and below it run.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "related": {
+          "description": "Changed files, relative to the project root as `git diff --name-only` writes them, such as [\"pages/order-ticket.ts\"]. Keeps tests that list a changed dependency, match a changed file through dependencyGlobs (including new or deleted files), or have hasUnfollowedDependencies.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "states": {
+          "description": "Keeps tests in one of these states.",
+          "items": {
+            "enum": [
+              "active",
+              "skip",
+              "fixme",
+              "todo",
+              "expectedToFail",
+              "notLoaded"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "tags": {
+          "description": "Keeps tests with one of these tags, written as in the titles, such as \"@smoke\".",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "testPackages": {
+          "description": "Additional package specifiers whose exports are read as this framework's test and assertion functions, such as [\"@nuxt/test-utils/playwright\"] or [\"@fast-check/jest\"].",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "name": "workspace_summary",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "ConfigRecord": {
+          "description": "A runner's config that scanned files use. For Playwright and Vitest, the outermost config at or above the file that runs it, up to the root, else the nearest; for Jest, the one at the root and the projects it names; for the other runners, the one config they read for the whole run. Read as code, never run.",
+          "properties": {
+            "extends": {
+              "description": "Files the config takes settings from through imports, such as a shared base config, in the order read.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "projects": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/ProjectRecord"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The projects the config runs tests in: Playwright's `projects`, or one for a config without them; Vitest's, with each browser instance as one; Cypress's testing types, `e2e` and `component`; one for the other runners. Null when the scan can't work them out."
+            },
+            "relativeFilePath": {
+              "description": "Path from the project root, with `/` separators.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "relativeFilePath",
+            "extends",
+            "projects"
+          ],
+          "type": "object"
+        },
+        "Framework": {
+          "anyOf": [
+            {
+              "enum": [
+                "playwright",
+                "vitest",
+                "jest",
+                "mocha",
+                "jasmine",
+                "cypress",
+                "webdriverio",
+                "node",
+                "bun"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "MetaValue": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "$ref": "#/definitions/MetaValue"
+              },
+              "type": "array"
+            },
+            {
+              "additionalProperties": {
+                "$ref": "#/definitions/MetaValue"
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "ProjectRecord": {
+          "properties": {
+            "dependencies": {
+              "description": "Playwright's projects that run before this one; `[]` for Vitest.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "name": {
+              "description": "As the runner names it: `''` for a project without a name.",
+              "type": "string"
+            },
+            "recording": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RecordingSettings"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Configured Playwright recording options after project overrides; null when none are set."
+            },
+            "testDir": {
+              "description": "The folder the project's test files are found in, from the project root: Playwright's `testDir`, Vitest's `dir`, Jest's `rootDir`, Jasmine's `spec_dir`, Bun's `[test] root`; for the other runners, the config's folder.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "recording",
+            "name",
+            "testDir",
+            "dependencies"
+          ],
+          "type": "object"
+        },
+        "RecordingSetting": {
+          "properties": {
+            "source": {
+              "description": "Source of an unresolved setting, shortened when long.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "value": {
+              "$ref": "#/definitions/MetaValue",
+              "description": "The configured string or options object; null when the expression could not be resolved."
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        },
+        "RecordingSettings": {
+          "properties": {
+            "screenshot": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RecordingSetting"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "trace": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RecordingSetting"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "video": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RecordingSetting"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "trace",
+            "video",
+            "screenshot"
+          ],
+          "type": "object"
+        },
+        "Summary": {
+          "description": "Counts over the whole scan. Each test count uses the same definition as the matching test key.",
+          "properties": {
+            "activeCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "annotationCounts": {
+              "additionalProperties": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": "Tests per annotation type.",
+              "type": "object"
+            },
+            "benchmarkCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "conditionalCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "diagnosticCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "expectedToFailCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "fileCount": {
+              "description": "Test files scanned.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "fixmeCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "inConditionCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "inFunctionCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "inLoopCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "notLoadedCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "onlyCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "parallelCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "parameterizedCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "serialCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "skipCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "suiteCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "tagCounts": {
+              "additionalProperties": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": "Tests per tag.",
+              "type": "object"
+            },
+            "testCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "todoCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "typeTestCount": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "fileCount",
+            "suiteCount",
+            "testCount",
+            "activeCount",
+            "skipCount",
+            "fixmeCount",
+            "todoCount",
+            "expectedToFailCount",
+            "notLoadedCount",
+            "onlyCount",
+            "conditionalCount",
+            "parallelCount",
+            "serialCount",
+            "parameterizedCount",
+            "inLoopCount",
+            "inConditionCount",
+            "inFunctionCount",
+            "typeTestCount",
+            "benchmarkCount",
+            "diagnosticCount",
+            "tagCounts",
+            "annotationCounts"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "commands": {
+          "anyOf": [
+            {
+              "description": "Runner commands for the changed files when `related` is given; null without `related`.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "caveat": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "command": {
+                    "description": "POSIX shell command relative to the scanned directory.",
+                    "type": "string"
+                  },
+                  "config": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "files": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "projects": {
+                    "description": "An empty list selects all projects.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "config",
+                  "projects",
+                  "files",
+                  "command",
+                  "caveat"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "frameworks": {
+          "description": "The runners scanned, in order.",
+          "items": {
+            "$ref": "#/definitions/Framework"
+          },
+          "type": "array"
+        },
+        "hint": {
+          "anyOf": [
+            {
+              "description": "What to do next, when there is something to say.",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "runners": {
+          "description": "Per-runner summary, configs and scan error count, in `frameworks` order.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "configs": {
+                "description": "The config files this runner uses, with their projects; [] when none was found.",
+                "items": {
+                  "$ref": "#/definitions/ConfigRecord"
+                },
+                "type": "array"
+              },
+              "framework": {
+                "$ref": "#/definitions/Framework"
+              },
+              "frameworkVersion": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "scanErrors": {
+                "description": "Problems of level error in the scan, which may leave tests out of the answer.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "summary": {
+                "$ref": "#/definitions/Summary",
+                "description": "Counts over the matching tests for this runner; fileCount is the files owned by this runner."
+              }
+            },
+            "required": [
+              "framework",
+              "frameworkVersion",
+              "summary",
+              "configs",
+              "scanErrors"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "scanErrors": {
+          "description": "Problems of level error in the scan, which may leave tests out of the answer.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "summary": {
+          "$ref": "#/definitions/Summary",
+          "description": "Combined counts over the matching tests across every scanned runner."
+        }
+      },
+      "required": [
+        "frameworks",
+        "summary",
+        "runners",
+        "commands",
+        "scanErrors",
+        "hint"
+      ],
+      "type": "object"
+    },
+    "title": "Workspace summary"
   }
 ]

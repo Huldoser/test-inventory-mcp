@@ -13,6 +13,8 @@ The request examples show the tool name and arguments, without a JSON-RPC envelo
 - [diff_inventories](#diff_inventories)
 - [diff_git](#diff_git)
 - [get_run_commands](#get_run_commands)
+- [discover_runners](#discover_runners)
+- [workspace_summary](#workspace_summary)
 
 ## Shared behavior
 
@@ -1133,6 +1135,213 @@ Response:
   ],
   "total": 1,
   "nextCursor": null,
+  "scanErrors": 0,
+  "hint": null
+}
+```
+
+## discover_runners
+
+Available since MCP 0.17.0. Arguments added later have their own compatibility requirements; see [versioning](../README.md#versioning).
+
+Lists every supported test runner detected in a directory (Playwright, Vitest, Jest, Mocha, Jasmine, Cypress, WebdriverIO, node:test or Bun) from package.json manifests, scripts and runner config files, without parsing test files or running anything. Use it first in a multi-runner or unfamiliar repository to see which runners exist before calling workspace_summary or a single-runner tool. Example: {}.
+
+### Arguments
+
+| Field       | Type   | Required | Description                                                                                                              |
+| ----------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `directory` | string | No       | A folder inside the project to scan, relative to its root, such as "packages/web". Default: the root. Minimum length: 1. |
+
+### Response fields
+
+| Field        | Type           | Required | Description                                                            |
+| ------------ | -------------- | -------- | ---------------------------------------------------------------------- |
+| `frameworks` | Framework[]    | Yes      | Supported test runners detected under `directory`, in canonical order. |
+| `hint`       | string or null | Yes      | What to do next, when there is something to say.                       |
+
+Nested test records use the [core output format](https://huldoser.github.io/test-inventory/reference/output).
+
+### Complete example
+
+```json
+{
+  "name": "discover_runners",
+  "arguments": {}
+}
+```
+
+Response:
+
+```json
+{
+  "frameworks": ["playwright"],
+  "hint": null
+}
+```
+
+## workspace_summary
+
+Available since MCP 0.17.0. Arguments added later have their own compatibility requirements; see [versioning](../README.md#versioning).
+
+Scans every discovered test runner in a workspace (or the explicit frameworks list) in one call, reconciles overlapping files so non-owning runners do not double-count tests, and returns combined counts plus a per-runner breakdown of summaries, configs and scan errors, without running anything. Supports states, tags, grep and related filters across all runners; when related is given, also returns POSIX runner commands across every affected runner. Example: {"states": ["skip", "fixme"]}.
+
+### Arguments
+
+| Field              | Type     | Required | Description                                                                                                                                                                                                                                                                                                       |
+| ------------------ | -------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `directory`        | string   | No       | A folder inside the project to scan, relative to its root, such as "packages/web". Default: the root. Minimum length: 1.                                                                                                                                                                                          |
+| `frameworks`       | string[] | No       | Test runners to scan. Default: every runner discovered in `directory` from package.json manifests, scripts and runner configs. Minimum items: 1. Each item: Values: `playwright`, `vitest`, `jest`, `mocha`, `jasmine`, `cypress`, `webdriverio`, `node`, `bun`.                                                  |
+| `patterns`         | string[] | No       | Globs of the test files, relative to `directory`, such as ["tests/**/*.spec.ts"]. Default: the ones the server was started with, or without them the files the configs in `directory` and below it run. Minimum items: 1. Each item: Minimum length: 1.                                                           |
+| `expandCases`      | boolean  | No       | Lists each case of a .each or .for table and each pass of a loop as its own test, with the name the runner gives it and caseIndex, as the runner registers them. Ids differ from those without it, so pass the same value to get_tests. Default: false, one test per declaration with caseCount.                  |
+| `testPackages`     | string[] | No       | Additional package specifiers whose exports are read as this framework's test and assertion functions, such as ["@nuxt/test-utils/playwright"] or ["@fast-check/jest"]. Minimum items: 1. Each item: Minimum length: 1.                                                                                           |
+| `assertionHelpers` | string[] | No       | Custom assertion helper names counted as assertions, such as ["assertOrderFilled"], ["ordersPage.expectFilled"] or ["*.expectFilled"]. Minimum items: 1. Each item: Minimum length: 1.                                                                                                                            |
+| `states`           | string[] | No       | Keeps tests in one of these states. Minimum items: 1. Each item: Values: `active`, `skip`, `fixme`, `todo`, `expectedToFail`, `notLoaded`.                                                                                                                                                                        |
+| `tags`             | string[] | No       | Keeps tests with one of these tags, written as in the titles, such as "@smoke". Minimum items: 1. Each item: Minimum length: 1.                                                                                                                                                                                   |
+| `grep`             | string   | No       | Keeps tests whose fullName (describe titles and title joined with " &gt; ") matches this regular expression, ignoring case. Minimum length: 1.                                                                                                                                                                    |
+| `related`          | string[] | No       | Changed files, relative to the project root as `git diff --name-only` writes them, such as ["pages/order-ticket.ts"]. Keeps tests that list a changed dependency, match a changed file through dependencyGlobs (including new or deleted files), or have hasUnfollowedDependencies. Each item: Minimum length: 1. |
+
+### Response fields
+
+| Field        | Type             | Required | Description                                                                            |
+| ------------ | ---------------- | -------- | -------------------------------------------------------------------------------------- |
+| `frameworks` | Framework[]      | Yes      | The runners scanned, in order.                                                         |
+| `summary`    | Summary          | Yes      | Combined counts over the matching tests across every scanned runner.                   |
+| `runners`    | object[]         | Yes      | Per-runner summary, configs and scan error count, in `frameworks` order.               |
+| `commands`   | object[] or null | Yes      | Runner commands for the changed files when `related` is given; null without `related`. |
+| `scanErrors` | integer          | Yes      | Problems of level error in the scan, which may leave tests out of the answer.          |
+| `hint`       | string or null   | Yes      | What to do next, when there is something to say.                                       |
+
+Nested test records use the [core output format](https://huldoser.github.io/test-inventory/reference/output).
+
+### Complete example
+
+```json
+{
+  "name": "workspace_summary",
+  "arguments": {
+    "states": ["skip", "fixme"]
+  }
+}
+```
+
+Response:
+
+```json
+{
+  "frameworks": ["playwright"],
+  "summary": {
+    "fileCount": 11,
+    "suiteCount": 5,
+    "testCount": 8,
+    "activeCount": 0,
+    "skipCount": 4,
+    "fixmeCount": 4,
+    "todoCount": 0,
+    "expectedToFailCount": 0,
+    "notLoadedCount": 0,
+    "onlyCount": 0,
+    "conditionalCount": 6,
+    "parallelCount": 0,
+    "serialCount": 0,
+    "parameterizedCount": 0,
+    "inLoopCount": 0,
+    "inConditionCount": 0,
+    "inFunctionCount": 0,
+    "typeTestCount": 0,
+    "benchmarkCount": 0,
+    "diagnosticCount": 0,
+    "tagCounts": {
+      "@orders": 1,
+      "@smoke": 2
+    },
+    "annotationCounts": {
+      "issue": 1
+    }
+  },
+  "runners": [
+    {
+      "framework": "playwright",
+      "frameworkVersion": "1.63.0",
+      "summary": {
+        "fileCount": 11,
+        "suiteCount": 5,
+        "testCount": 8,
+        "activeCount": 0,
+        "skipCount": 4,
+        "fixmeCount": 4,
+        "todoCount": 0,
+        "expectedToFailCount": 0,
+        "notLoadedCount": 0,
+        "onlyCount": 0,
+        "conditionalCount": 6,
+        "parallelCount": 0,
+        "serialCount": 0,
+        "parameterizedCount": 0,
+        "inLoopCount": 0,
+        "inConditionCount": 0,
+        "inFunctionCount": 0,
+        "typeTestCount": 0,
+        "benchmarkCount": 0,
+        "diagnosticCount": 0,
+        "tagCounts": {
+          "@orders": 1,
+          "@smoke": 2
+        },
+        "annotationCounts": {
+          "issue": 1
+        }
+      },
+      "configs": [
+        {
+          "relativeFilePath": "playwright.config.ts",
+          "extends": [],
+          "projects": [
+            {
+              "name": "chromium",
+              "testDir": "tests",
+              "dependencies": [],
+              "recording": {
+                "trace": {
+                  "value": "on-first-retry",
+                  "source": null
+                },
+                "video": null,
+                "screenshot": null
+              }
+            },
+            {
+              "name": "webkit",
+              "testDir": "tests",
+              "dependencies": [],
+              "recording": {
+                "trace": {
+                  "value": "on-first-retry",
+                  "source": null
+                },
+                "video": null,
+                "screenshot": null
+              }
+            },
+            {
+              "name": "mobile-smoke",
+              "testDir": "tests",
+              "dependencies": [],
+              "recording": {
+                "trace": {
+                  "value": "on-first-retry",
+                  "source": null
+                },
+                "video": null,
+                "screenshot": null
+              }
+            }
+          ]
+        }
+      ],
+      "scanErrors": 0
+    }
+  ],
+  "commands": null,
   "scanErrors": 0,
   "hint": null
 }

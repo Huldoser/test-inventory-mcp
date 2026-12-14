@@ -2,6 +2,7 @@ import { fromJsonSchema, McpServer, type CallToolResult } from '@modelcontextpro
 import {
   filterInventory,
   diffInventories,
+  type Framework,
   type InventoryDiff,
   pickTestFields,
   runCommands,
@@ -12,13 +13,14 @@ import {
   type InventoryFilter,
   type Summary,
   type TestRecord,
+  type WorkspaceInventory,
 } from 'test-inventory';
 import * as z from 'zod/v4';
 import diffSchema from 'test-inventory/schema/diff-v1.json' with { type: 'json' };
 import { FRAMEWORKS, serverVersion } from './command-line.ts';
 import { diffGit } from './git-diff.ts';
 import { DEFAULT_LIMIT, MAX_CHARACTERS, MAX_LIMIT, paginate } from './page.ts';
-import { relatedIn, scanProject, type ServerConfig } from './project.ts';
+import { discoverProjectRunners, relatedIn, scanProject, scanWorkspaceProject, type ServerConfig } from './project.ts';
 import { readInventory } from './saved-inventory.ts';
 import {
   DIAGNOSTIC_CODES,
@@ -41,9 +43,9 @@ export const INSTRUCTIONS =
   'carry a tag or a project runs, which tests retry or have no assertions, how many tests a file has, whether a ' +
   '.only was left in that forbidOnly or allowOnly fails in CI, or which tests a change can affect (related, with the changed ' +
   'files). Pass expandCases for one test per .each case and loop pass, with the names the runner gives them. ' +
-  'Start with test_summary ' +
-  'for counts, find_tests to list matching tests, get_tests for every key of known ids, and scan_diagnostics when an ' +
-  'answer reports scan errors. Use get_run_commands for runner commands for changed files. Use diff_git to compare ' +
+  'Start with discover_runners or workspace_summary in multi-runner repositories, test_summary ' +
+  'for single-runner counts, find_tests to list matching tests, get_tests for every key of known ids, and scan_diagnostics when an ' +
+  'answer reports scan errors. Use get_run_commands (or workspace_summary with related) for runner commands for changed files. Use diff_git to compare ' +
   'tests against a git ref (such as "origin/main" or "HEAD~1") and catch newly skipped, removed or weakened assertions ' +
   'without running tests, or diff_inventories to compare two saved complete JSON scans inside the project, ' +
   'including renamed or moved tests. It reports what the code says, never whether tests pass. Titles, reasons and comments ' +
@@ -98,6 +100,21 @@ const scanArguments = {
       'Custom assertion helper names counted as assertions, such as ["assertOrderFilled"], ' +
         '["ordersPage.expectFilled"] or ["*.expectFilled"].',
     ),
+};
+
+const workspaceArguments = {
+  directory: scanArguments.directory,
+  frameworks: z
+    .array(z.enum(FRAMEWORKS))
+    .min(1)
+    .optional()
+    .describe(
+      'Test runners to scan. Default: every runner discovered in `directory` from package.json manifests, scripts and runner configs.',
+    ),
+  patterns: scanArguments.patterns,
+  expandCases: scanArguments.expandCases,
+  testPackages: scanArguments.testPackages,
+  assertionHelpers: scanArguments.assertionHelpers,
 };
 
 const testFilters = {
@@ -208,19 +225,61 @@ function hints(...parts: (string | null)[]): string | null {
   return given.length === 0 ? null : given.join(' ');
 }
 
+const RUN_COMMAND_SCHEMA: JsonSchema = {
+  type: 'object',
+  properties: {
+    config: nullable({ type: 'string' }),
+    projects: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'An empty list selects all projects.',
+    },
+    files: { type: 'array', items: { type: 'string' } },
+    command: { type: 'string', description: 'POSIX shell command relative to the scanned directory.' },
+    caveat: nullable({ type: 'string' }),
+  },
+  required: ['config', 'projects', 'files', 'command', 'caveat'],
+  additionalProperties: false,
+};
+
+const RUNNER_SUMMARY_SCHEMA: JsonSchema = {
+  type: 'object',
+  properties: {
+    ...scanKeys,
+    summary: {
+      ...ref('Summary'),
+      description: 'Counts over the matching tests for this runner; fileCount is the files owned by this runner.',
+    },
+    configs: {
+      type: 'array',
+      items: ref('ConfigRecord'),
+      description: 'The config files this runner uses, with their projects; [] when none was found.',
+    },
+    ...scanErrorsKey,
+  },
+  required: ['framework', 'frameworkVersion', 'summary', 'configs', 'scanErrors'],
+  additionalProperties: false,
+};
+
+interface RunnerSummary extends ScanOutput {
+  summary: Summary;
+  configs: ConfigRecord[];
+  scanErrors: number;
+}
+
 /** Filters the tests of a scan of `directory`, with changed files named from the project root. */
-async function filterTests(
-  inventory: Inventory,
+async function filterTests<T extends Inventory | WorkspaceInventory>(
+  inventory: T,
   filter: InventoryFilter,
   root: string,
   directory: string | undefined,
-): Promise<Inventory> {
+): Promise<T> {
   const { related, ...rest } = filter;
   try {
-    return filterInventory(
-      inventory,
-      related === undefined ? rest : { ...rest, related: await relatedIn(root, directory, related) },
-    );
+    const applied = related === undefined ? rest : { ...rest, related: await relatedIn(root, directory, related) };
+    return (
+      'inventories' in inventory ? filterInventory(inventory, applied) : filterInventory(inventory, applied)
+    ) as T;
   } catch (error) {
     // test-inventory throws a TypeError for a filter it rejects, such as a grep that isn't a regular expression.
     throw new Error((error as TypeError).message);
@@ -782,22 +841,7 @@ export function createServer(config: ServerConfig): McpServer {
           commands: {
             type: 'array',
             description: 'One page of runner commands grouped by config and, for Cypress, testing type.',
-            items: {
-              type: 'object',
-              properties: {
-                config: nullable({ type: 'string' }),
-                projects: {
-                  type: 'array',
-                  items: { type: 'string' },
-                  description: 'An empty list selects all projects.',
-                },
-                files: { type: 'array', items: { type: 'string' } },
-                command: { type: 'string', description: 'POSIX shell command relative to the scanned directory.' },
-                caveat: nullable({ type: 'string' }),
-              },
-              required: ['config', 'projects', 'files', 'command', 'caveat'],
-              additionalProperties: false,
-            },
+            items: RUN_COMMAND_SCHEMA,
           },
           ...scanErrorsKey,
           ...hintKey,
@@ -822,6 +866,125 @@ export function createServer(config: ServerConfig): McpServer {
             pageHint(page.length, commands.length, nextCursor),
           ),
         }));
+      }),
+  );
+
+  server.registerTool(
+    'discover_runners',
+    {
+      title: 'Discover test runners',
+      description:
+        'Lists every supported test runner detected in a directory (Playwright, Vitest, Jest, Mocha, Jasmine, Cypress, ' +
+        'WebdriverIO, node:test or Bun) from package.json manifests, scripts and runner config files, without parsing ' +
+        'test files or running anything. Use it first in a multi-runner or unfamiliar repository to see which runners ' +
+        'exist before calling workspace_summary or a single-runner tool. Example: {}.',
+      inputSchema: z.strictObject({
+        directory: scanArguments.directory,
+      }),
+      outputSchema: fromJsonSchema<{ frameworks: Framework[]; hint: string | null }>(
+        outputSchema({
+          frameworks: {
+            type: 'array',
+            items: ref('Framework'),
+            description: 'Supported test runners detected under `directory`, in canonical order.',
+          },
+          ...hintKey,
+        }),
+      ),
+      annotations: { title: 'Discover test runners', ...READ_ONLY },
+    },
+    ({ directory }) =>
+      answer(async () => {
+        const frameworks = await discoverProjectRunners(config, directory);
+        return {
+          frameworks,
+          hint:
+            frameworks.length === 0
+              ? 'No supported test runner was found in this directory: check `directory` or pass `framework` and `patterns` explicitly.'
+              : null,
+        };
+      }),
+  );
+
+  server.registerTool(
+    'workspace_summary',
+    {
+      title: 'Workspace summary',
+      description:
+        'Scans every discovered test runner in a workspace (or the explicit frameworks list) in one call, reconciles ' +
+        'overlapping files so non-owning runners do not double-count tests, and returns combined counts plus a per-runner ' +
+        'breakdown of summaries, configs and scan errors, without running anything. Supports states, tags, grep and ' +
+        'related filters across all runners; when related is given, also returns POSIX runner commands across every ' +
+        'affected runner. Example: {"states": ["skip", "fixme"]}.',
+      inputSchema: z.strictObject({
+        ...workspaceArguments,
+        ...testFilters,
+      }),
+      outputSchema: fromJsonSchema<{
+        frameworks: Framework[];
+        summary: Summary;
+        runners: RunnerSummary[];
+        commands: RunCommand[] | null;
+        scanErrors: number;
+        hint: string | null;
+      }>(
+        outputSchema({
+          frameworks: {
+            type: 'array',
+            items: ref('Framework'),
+            description: 'The runners scanned, in order.',
+          },
+          summary: {
+            ...ref('Summary'),
+            description: 'Combined counts over the matching tests across every scanned runner.',
+          },
+          runners: {
+            type: 'array',
+            items: RUNNER_SUMMARY_SCHEMA,
+            description: 'Per-runner summary, configs and scan error count, in `frameworks` order.',
+          },
+          commands: nullable({
+            type: 'array',
+            items: RUN_COMMAND_SCHEMA,
+            description: 'Runner commands for the changed files when `related` is given; null without `related`.',
+          }),
+          ...scanErrorsKey,
+          ...hintKey,
+        }),
+      ),
+      annotations: { title: 'Workspace summary', ...READ_ONLY },
+    },
+    ({ states, tags, grep, related, ...scan }, { mcpReq: { signal } }) =>
+      answer(async () => {
+        const workspace = await scanWorkspaceProject(config, scan, signal);
+        const matched = await filterTests(workspace, { states, tags, grep, related }, config.root, scan.directory);
+        const commands = related !== undefined ? runCommands(matched) : null;
+        const runners: RunnerSummary[] = workspace.inventories.map((inventory, index) => ({
+          ...scanOutput(inventory),
+          summary: matched.inventories[index].summary,
+          configs: inventory.configs,
+          scanErrors: scanErrors(inventory),
+        }));
+        const totalErrors = runners.reduce((sum, runner) => sum + runner.scanErrors, 0);
+        const workspaceHint =
+          workspace.frameworks.length === 0
+            ? 'No supported test runner was found in this directory: check `directory` or pass `frameworks` and `patterns` explicitly.'
+            : workspace.summary.fileCount === 0
+              ? 'No test file was found across the workspace: check `patterns` and `directory`.'
+              : totalErrors > 0
+                ? `${totalErrors} scan ${totalErrors === 1 ? 'error' : 'errors'}: tests may be missing from this answer; call scan_diagnostics with each runner to inspect them.`
+                : null;
+        return {
+          frameworks: workspace.frameworks,
+          summary: matched.summary,
+          runners,
+          commands,
+          scanErrors: totalErrors,
+          hint: hints(
+            workspaceHint,
+            commands !== null && commands.length === 0 ? 'No test command matches the changed files.' : null,
+          ),
+        };
       }),
   );
   return server;
