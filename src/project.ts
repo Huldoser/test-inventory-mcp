@@ -1,6 +1,13 @@
 import { realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { scan, type Framework, type Inventory } from 'test-inventory';
+import {
+  discoverRunners,
+  scan,
+  scanWorkspace,
+  type Framework,
+  type Inventory,
+  type WorkspaceInventory,
+} from 'test-inventory';
 
 /** What the server was started with. Tools scan inside `root` only. */
 export interface ServerConfig {
@@ -119,6 +126,51 @@ export async function assertFilesInside(
       );
     }
   }
+}
+
+/** The arguments workspace tools take to choose which directory, runners and files to scan. */
+export interface WorkspaceArguments {
+  directory?: string;
+  frameworks?: Framework[];
+  patterns?: string[];
+  expandCases?: boolean;
+  testPackages?: string[];
+  assertionHelpers?: string[];
+}
+
+/** Discovers the test runners used in `directory` (or the server root). */
+export async function discoverProjectRunners(config: ServerConfig, directory?: string): Promise<Framework[]> {
+  const root = directory === undefined ? config.root : await directoryIn(config.root, directory);
+  return discoverRunners({ root });
+}
+
+/** Scans every discovered runner (or the explicit `frameworks`) inside the server root. */
+export async function scanWorkspaceProject(
+  config: ServerConfig,
+  args: WorkspaceArguments,
+  signal?: AbortSignal,
+): Promise<WorkspaceInventory> {
+  args.patterns?.forEach(checkPattern);
+  const root = args.directory === undefined ? config.root : await directoryIn(config.root, args.directory);
+  const patterns = args.patterns ?? (config.patterns.length > 0 ? config.patterns : undefined);
+  const workspace = await scanWorkspace({
+    root,
+    frameworks: args.frameworks,
+    patterns,
+    expandCases: args.expandCases,
+    testPackages: args.testPackages,
+    assertionHelpers: args.assertionHelpers,
+    signal,
+  });
+  const files = new Set(
+    workspace.inventories.flatMap((inventory) => [
+      ...inventory.files.map((file) => file.relativeFilePath),
+      ...inventory.configs.map((file) => file.relativeFilePath),
+      ...inventory.tests.flatMap((test) => test.dependencies),
+    ]),
+  );
+  await assertFilesInside(config.root, root, files, signal);
+  return workspace;
 }
 
 /** Scans what the arguments name, falling back to what the server was started with. */

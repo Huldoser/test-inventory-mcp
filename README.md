@@ -89,15 +89,17 @@ test-inventory-mcp [--framework <name>] [<glob...>] [--root <dir>]
 
 The generated [tool reference](https://github.com/Huldoser/test-inventory-mcp/blob/main/docs/tools.md) lists each argument's type, default and bounds, response fields, complete request/response examples, pagination and errors. It is checked against the running server in tests.
 
-| Tool               | Answers                                                                                                                                       |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `test_summary`     | Counts by state, tag and annotation, and the configs with their projects; with `groupBy`, the counts of each file, tag or project.            |
-| `find_tests`       | The tests that match `states`, `tags`, `grep`, `related`, `projects`, `only`, `unconditional` or `withoutReason`, with the `fields` you pick. |
-| `get_tests`        | Every key of up to 20 tests by `ids`, with the scan's diagnostics about them; ids it can't find come back in `notFound`.                      |
-| `scan_diagnostics` | The problems the scan found, such as a file that failed to parse, by `levels`, `codes` or `path`.                                             |
-| `diff_inventories` | Changes between saved scans named by `before` and `after`, including renames, moves, newly declared skip states and weakened assertions.      |
-| `diff_git`         | Changes between a git ref (`baseRef`) and either the working tree or `headRef`, catching newly skipped, removed and weakened tests live.      |
-| `get_run_commands` | Runner commands for the test files a change (`related`) can affect, with their configs, projects, files and runner caveats.                   |
+| Tool                | Answers                                                                                                                                                                                |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `discover_runners`  | Lists every supported test runner detected in `directory` (or the root) from `package.json` manifests, scripts and runner configs.                                                     |
+| `workspace_summary` | Scans every discovered runner (or an explicit `frameworks` list) in one call, reconciles overlapping files, and returns combined & per-runner counts plus optional `related` commands. |
+| `test_summary`      | Counts by state, tag and annotation, and the configs with their projects; with `groupBy`, the counts of each file, tag or project.                                                     |
+| `find_tests`        | The tests that match `states`, `tags`, `grep`, `related`, `projects`, `only`, `unconditional` or `withoutReason`, with the `fields` you pick.                                          |
+| `get_tests`         | Every key of up to 20 tests by `ids`, with the scan's diagnostics about them; ids it can't find come back in `notFound`.                                                               |
+| `scan_diagnostics`  | The problems the scan found, such as a file that failed to parse, by `levels`, `codes` or `path`.                                                                                      |
+| `diff_inventories`  | Changes between saved scans named by `before` and `after`, including renames, moves, newly declared skip states and weakened assertions.                                               |
+| `diff_git`          | Changes between a git ref (`baseRef`) and either the working tree or `headRef`, catching newly skipped, removed and weakened tests live.                                               |
+| `get_run_commands`  | Runner commands for the test files a change (`related`) can affect, with their configs, projects, files and runner caveats.                                                            |
 
 Pass `get_run_commands` a nonempty `related` list, such as `{"related":["tests/login.spec.ts"]}`. It uses the same changed-file matching as `find_tests`. Run a returned command from the scanned `directory` in a POSIX shell. Each command selects whole files; a runner can collect additional tests, and the response includes any caveat from the core scanner. The server never executes the commands.
 
@@ -135,7 +137,7 @@ Answers are JSON, sent both as structured content and as text. Lists come 50 ite
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The server is disconnected or tools are missing | Open the client's server logs. Check that the client can find Node.js 22.12 or newer and `npx`, then restart the server through the client. A client launched by a desktop app may use a different PATH from your terminal. |
 | No files or tests were found                    | Check `--root`, `directory`, the framework and the config's selected files. Try explicit `patterns`, such as `["tests/**/*.spec.ts"]`. Call `scan_diagnostics` for details.                                                 |
-| Several runners were detected                   | Pass `framework` on the call, or set `--framework` in the server configuration. Scan each runner separately.                                                                                                                |
+| Several runners were detected                   | Call `discover_runners` or `workspace_summary` to inspect all runners together, or pass `framework` (or set `--framework`) for single-runner tools.                                                                         |
 | The answer has `scanErrors`                     | Call `scan_diagnostics` and resolve the errors before treating the inventory as complete.                                                                                                                                   |
 | A path is refused                               | Keep the scanned files and dependencies inside the configured project. For an intended shared dependency, start the server at the shared parent and use `directory` to select a package.                                    |
 | A cursor is refused                             | Start the query again without `cursor`; keep filters, directory and case expansion unchanged when requesting later pages. Files may have changed between calls.                                                             |
@@ -152,7 +154,7 @@ Answers hold text from the project's files, such as test titles, skip reasons an
 
 ## Versioning
 
-Tool names, their arguments and their answers are the server's API. Before 1.0, a change that breaks them raises the minor version. The setup examples use `test-inventory-mcp@latest` so each launch requests npm's latest published release. If npm enforces a minimum release age, `npx` can select an earlier version until the new release is old enough. Requires [test-inventory 0.16.0](https://github.com/Huldoser/test-inventory/releases/tag/v0.16.0) or a later 0.16 patch; see [CHANGELOG.md](CHANGELOG.md) for release notes.
+Tool names, their arguments and their answers are the server's API. Before 1.0, a change that breaks them raises the minor version. The setup examples use `test-inventory-mcp@latest` so each launch requests npm's latest published release. If npm enforces a minimum release age, `npx` can select an earlier version until the new release is old enough. Requires [test-inventory 0.17.0](https://github.com/Huldoser/test-inventory/releases/tag/v0.17.0) or a later 0.17 patch; see [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## License
 

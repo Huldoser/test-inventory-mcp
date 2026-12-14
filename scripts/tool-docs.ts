@@ -126,6 +126,8 @@ export async function toolDocs(): Promise<string> {
     );
     const requests: Record<string, Record<string, unknown>> = {
       get_run_commands: { related: ['tests/login.spec.ts'] },
+      discover_runners: {},
+      workspace_summary: { states: ['skip', 'fixme'] },
       test_summary: { states: ['skip', 'fixme'], groupBy: 'file', limit: 2 },
       find_tests: { states: ['skip', 'fixme'], fields: ['fullName', 'state', 'condition', 'reason'], limit: 2 },
       get_tests: { ids: [inventory.tests.find((test) => test.isFixme)?.id] },
@@ -155,7 +157,13 @@ export async function toolDocs(): Promise<string> {
       '- A declared conditional state is not a run result. Expected failures execute. Related tests are candidates, not proof that other tests are safe to omit.',
       '',
     ];
-    const since: Record<string, string> = { diff_inventories: '0.8.0', get_run_commands: '0.12.0', diff_git: '0.14.0' };
+    const since: Record<string, string> = {
+      diff_inventories: '0.8.0',
+      get_run_commands: '0.12.0',
+      diff_git: '0.14.0',
+      discover_runners: '0.17.0',
+      workspace_summary: '0.17.0',
+    };
     for (const tool of tools as Tool[]) {
       const args = requests[tool.name];
       const result = await client.callTool({ name: tool.name, arguments: args });
