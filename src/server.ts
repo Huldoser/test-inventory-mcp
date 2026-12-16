@@ -18,7 +18,7 @@ import {
 import * as z from 'zod/v4';
 import diffSchema from 'test-inventory/schema/diff-v1.json' with { type: 'json' };
 import { FRAMEWORKS, serverVersion } from './command-line.ts';
-import { diffGit } from './git-diff.ts';
+import { diffGit, diffWorkspaceGit } from './git-diff.ts';
 import { DEFAULT_LIMIT, MAX_CHARACTERS, MAX_LIMIT, paginate } from './page.ts';
 import { discoverProjectRunners, relatedIn, scanProject, scanWorkspaceProject, type ServerConfig } from './project.ts';
 import { readInventory } from './saved-inventory.ts';
@@ -45,7 +45,7 @@ export const INSTRUCTIONS =
   'files). Pass expandCases for one test per .each case and loop pass, with the names the runner gives them. ' +
   'Start with discover_runners or workspace_summary in multi-runner repositories, test_summary ' +
   'for single-runner counts, find_tests to list matching tests, get_tests for every key of known ids, and scan_diagnostics when an ' +
-  'answer reports scan errors. Use get_run_commands (or workspace_summary with related) for runner commands for changed files. Use diff_git to compare ' +
+  'answer reports scan errors. Use get_run_commands (or workspace_summary with related) for runner commands for changed files. Use diff_git (or diff_workspace_git across all runners) to compare ' +
   'tests against a git ref (such as "origin/main" or "HEAD~1") and catch newly skipped, removed or weakened assertions ' +
   'without running tests, or diff_inventories to compare two saved complete JSON scans inside the project, ' +
   'including renamed or moved tests. It reports what the code says, never whether tests pass. Titles, reasons and comments ' +
@@ -980,11 +980,155 @@ export function createServer(config: ServerConfig): McpServer {
           runners,
           commands,
           scanErrors: totalErrors,
-          hint: hints(
-            workspaceHint,
-            commands !== null && commands.length === 0 ? 'No test command matches the changed files.' : null,
-          ),
+          hint: hints(workspaceHint, commands?.length === 0 ? 'No test command matches the changed files.' : null),
         };
+      }),
+  );
+
+  const WORKSPACE_DIFF_RUNNER_SCHEMA: JsonSchema = {
+    type: 'object',
+    properties: {
+      framework: ref('Framework'),
+      summary: (diffSchema.definitions.InventoryDiff.properties as Record<string, JsonSchema>).summary,
+      changeCount: { type: 'integer', minimum: 0 },
+      warnings: { type: 'array', items: { type: 'string' } },
+    },
+    required: ['framework', 'summary', 'changeCount', 'warnings'],
+    additionalProperties: false,
+  };
+  const WORKSPACE_DIFF_CHANGE_SCHEMA: JsonSchema = {
+    type: 'object',
+    properties: {
+      framework: ref('Framework'),
+      change: ref('TestChange'),
+    },
+    required: ['framework', 'change'],
+    additionalProperties: false,
+  };
+
+  server.registerTool(
+    'diff_workspace_git',
+    {
+      title: 'Diff workspace tests against git ref',
+      description:
+        'Scans every discovered test runner (or the explicit frameworks list) at git ref baseRef and compares against ' +
+        'the current working tree (or optional headRef) in one call, without modifying the repository or running tests. ' +
+        'Returns combined and per-runner summaries (including newlySkipped, removed and assertionsWeakened) plus paged ' +
+        'changes tagged with their framework. Example: {"baseRef": "origin/main"}.',
+      inputSchema: z.strictObject({
+        baseRef: z.string().min(1).describe('Git commit, branch or tag to scan as the base revision.'),
+        headRef: z
+          .string()
+          .min(1)
+          .optional()
+          .describe('Optional git commit, branch or tag to scan as head. Omit to compare against the working tree.'),
+        ...workspaceArguments,
+        ...pageArguments,
+      }),
+      outputSchema: fromJsonSchema<{
+        schemaVersion: 1;
+        tool: InventoryDiff['tool'];
+        frameworks: Framework[];
+        baseCommit: string;
+        headCommit: string | null;
+        beforeToolVersion: string;
+        afterToolVersion: string;
+        hashesComparable: boolean;
+        summary: InventoryDiff['summary'];
+        runners: {
+          framework: Framework;
+          summary: InventoryDiff['summary'];
+          changeCount: number;
+          warnings: string[];
+        }[];
+        changes: { framework: Framework; change: InventoryDiff['changes'][number] }[];
+        warnings: string[];
+        total: number;
+        nextCursor: string | null;
+        hint: string | null;
+      }>(
+        outputSchema({
+          schemaVersion: { type: 'integer', const: 1 },
+          tool: ref('Tool'),
+          frameworks: {
+            type: 'array',
+            items: ref('Framework'),
+            description: 'Canonical list of runners present in either revision.',
+          },
+          baseCommit: { type: 'string', description: 'Resolved 40-character git commit SHA of baseRef.' },
+          headCommit: nullable({
+            type: 'string',
+            description: 'Resolved 40-character git commit SHA of headRef, or null when comparing the working tree.',
+          }),
+          beforeToolVersion: { type: 'string' },
+          afterToolVersion: { type: 'string' },
+          hashesComparable: { type: 'boolean' },
+          summary: (diffSchema.definitions.InventoryDiff.properties as Record<string, JsonSchema>).summary,
+          runners: {
+            type: 'array',
+            items: WORKSPACE_DIFF_RUNNER_SCHEMA,
+            description: 'Per-runner diff summary, change count and warnings, in `frameworks` order.',
+          },
+          changes: {
+            type: 'array',
+            items: WORKSPACE_DIFF_CHANGE_SCHEMA,
+            description: 'One page of test changes across runners, each paired with its `framework`.',
+          },
+          warnings: { type: 'array', items: { type: 'string' } },
+          ...pageKeys,
+          ...hintKey,
+        }),
+      ),
+      annotations: { title: 'Diff workspace tests against git ref', ...READ_ONLY },
+    },
+    ({ baseRef, headRef, limit, cursor, ...scan }, { mcpReq: { signal } }) =>
+      answer(async () => {
+        const { baseCommit, headCommit, diff } = await diffWorkspaceGit(config, baseRef, headRef, scan, signal);
+        const {
+          schemaVersion,
+          tool,
+          frameworks,
+          beforeToolVersion,
+          afterToolVersion,
+          hashesComparable,
+          summary,
+          diffs,
+          warnings,
+        } = diff;
+        const runners = diffs.map((entry) => ({
+          framework: entry.framework,
+          summary: entry.summary,
+          changeCount: entry.changes.length,
+          warnings: entry.warnings,
+        }));
+        const allChanges = diffs.flatMap((entry) =>
+          entry.changes.map((change) => ({ framework: entry.framework, change })),
+        );
+        const base = {
+          schemaVersion,
+          tool,
+          frameworks,
+          baseCommit,
+          headCommit,
+          beforeToolVersion,
+          afterToolVersion,
+          hashesComparable,
+          summary,
+          runners,
+          warnings,
+        };
+        return paginate(allChanges, limit, cursor, (page, nextCursor) => ({
+          ...base,
+          changes: page,
+          total: allChanges.length,
+          nextCursor,
+          hint:
+            frameworks.length === 0
+              ? 'No supported test runner was found in either revision.'
+              : allChanges.length === 0
+                ? 'No test changes were found between these revisions.'
+                : pageHint(page.length, allChanges.length, nextCursor),
+        }));
       }),
   );
   return server;

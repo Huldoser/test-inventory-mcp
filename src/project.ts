@@ -144,24 +144,29 @@ export async function discoverProjectRunners(config: ServerConfig, directory?: s
   return discoverRunners({ root });
 }
 
-/** Scans every discovered runner (or the explicit `frameworks`) inside the server root. */
-export async function scanWorkspaceProject(
-  config: ServerConfig,
-  args: WorkspaceArguments,
-  signal?: AbortSignal,
-): Promise<WorkspaceInventory> {
+/** Resolves and validates workspace scan options from tool arguments against the server root. */
+export async function resolveWorkspaceOptions(config: ServerConfig, args: WorkspaceArguments) {
   args.patterns?.forEach(checkPattern);
   const root = args.directory === undefined ? config.root : await directoryIn(config.root, args.directory);
   const patterns = args.patterns ?? (config.patterns.length > 0 ? config.patterns : undefined);
-  const workspace = await scanWorkspace({
+  return {
     root,
     frameworks: args.frameworks,
     patterns,
     expandCases: args.expandCases,
     testPackages: args.testPackages,
     assertionHelpers: args.assertionHelpers,
-    signal,
-  });
+  };
+}
+
+/** Scans every discovered runner (or the explicit `frameworks`) inside the server root. */
+export async function scanWorkspaceProject(
+  config: ServerConfig,
+  args: WorkspaceArguments,
+  signal?: AbortSignal,
+): Promise<WorkspaceInventory> {
+  const options = await resolveWorkspaceOptions(config, args);
+  const workspace = await scanWorkspace({ ...options, signal });
   const files = new Set(
     workspace.inventories.flatMap((inventory) => [
       ...inventory.files.map((file) => file.relativeFilePath),
@@ -169,7 +174,7 @@ export async function scanWorkspaceProject(
       ...inventory.tests.flatMap((test) => test.dependencies),
     ]),
   );
-  await assertFilesInside(config.root, root, files, signal);
+  await assertFilesInside(config.root, options.root, files, signal);
   return workspace;
 }
 

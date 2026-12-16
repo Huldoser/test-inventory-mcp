@@ -134,6 +134,7 @@ export async function toolDocs(): Promise<string> {
       scan_diagnostics: { levels: ['error'], limit: 2 },
       diff_inventories: { before: 'before.json', after: 'after.json', limit: 1 },
       diff_git: { baseRef: 'HEAD', limit: 1 },
+      diff_workspace_git: { baseRef: 'HEAD', limit: 1 },
     };
     const lines = [
       '# MCP tool reference',
@@ -163,6 +164,7 @@ export async function toolDocs(): Promise<string> {
       diff_git: '0.14.0',
       discover_runners: '0.17.0',
       workspace_summary: '0.17.0',
+      diff_workspace_git: '0.18.0',
     };
     for (const tool of tools as Tool[]) {
       const args = requests[tool.name];

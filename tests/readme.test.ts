@@ -37,7 +37,7 @@ describe('README', () => {
         expect(Object.keys(tool.inputSchema.properties ?? {})).toEqual(['before', 'after', 'limit', 'cursor']);
       } else if (tool.name === 'discover_runners') {
         expect(Object.keys(tool.inputSchema.properties ?? {})).toEqual(['directory']);
-      } else if (tool.name === 'workspace_summary') {
+      } else if (tool.name === 'workspace_summary' || tool.name === 'diff_workspace_git') {
         const items = (tool.inputSchema.properties?.frameworks as { items: { enum: string[] } }).items;
         expect(items.enum, tool.name).toEqual(runners);
       } else {

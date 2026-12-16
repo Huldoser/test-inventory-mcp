@@ -26,7 +26,7 @@ describe.each(['2026-07-28', '2025-11-25'] as Era[])('a client of the %s revisio
   });
   afterEach(() => connection.close());
 
-  it('gets the nine tools, read-only, as recorded in tests/golden/tools.json', async () => {
+  it('gets the ten tools, read-only, as recorded in tests/golden/tools.json', async () => {
     const { tools } = await connection.client.listTools();
     expect(tools.map((tool) => tool.name)).toEqual([
       'test_summary',
@@ -38,6 +38,7 @@ describe.each(['2026-07-28', '2025-11-25'] as Era[])('a client of the %s revisio
       'get_run_commands',
       'discover_runners',
       'workspace_summary',
+      'diff_workspace_git',
     ]);
     for (const tool of tools) {
       expect(tool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: false });

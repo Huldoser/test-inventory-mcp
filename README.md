@@ -89,17 +89,18 @@ test-inventory-mcp [--framework <name>] [<glob...>] [--root <dir>]
 
 The generated [tool reference](https://github.com/Huldoser/test-inventory-mcp/blob/main/docs/tools.md) lists each argument's type, default and bounds, response fields, complete request/response examples, pagination and errors. It is checked against the running server in tests.
 
-| Tool                | Answers                                                                                                                                                                                |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `discover_runners`  | Lists every supported test runner detected in `directory` (or the root) from `package.json` manifests, scripts and runner configs.                                                     |
-| `workspace_summary` | Scans every discovered runner (or an explicit `frameworks` list) in one call, reconciles overlapping files, and returns combined & per-runner counts plus optional `related` commands. |
-| `test_summary`      | Counts by state, tag and annotation, and the configs with their projects; with `groupBy`, the counts of each file, tag or project.                                                     |
-| `find_tests`        | The tests that match `states`, `tags`, `grep`, `related`, `projects`, `only`, `unconditional` or `withoutReason`, with the `fields` you pick.                                          |
-| `get_tests`         | Every key of up to 20 tests by `ids`, with the scan's diagnostics about them; ids it can't find come back in `notFound`.                                                               |
-| `scan_diagnostics`  | The problems the scan found, such as a file that failed to parse, by `levels`, `codes` or `path`.                                                                                      |
-| `diff_inventories`  | Changes between saved scans named by `before` and `after`, including renames, moves, newly declared skip states and weakened assertions.                                               |
-| `diff_git`          | Changes between a git ref (`baseRef`) and either the working tree or `headRef`, catching newly skipped, removed and weakened tests live.                                               |
-| `get_run_commands`  | Runner commands for the test files a change (`related`) can affect, with their configs, projects, files and runner caveats.                                                            |
+| Tool                 | Answers                                                                                                                                                                                |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `discover_runners`   | Lists every supported test runner detected in `directory` (or the root) from `package.json` manifests, scripts and runner configs.                                                     |
+| `workspace_summary`  | Scans every discovered runner (or an explicit `frameworks` list) in one call, reconciles overlapping files, and returns combined & per-runner counts plus optional `related` commands. |
+| `test_summary`       | Counts by state, tag and annotation, and the configs with their projects; with `groupBy`, the counts of each file, tag or project.                                                     |
+| `find_tests`         | The tests that match `states`, `tags`, `grep`, `related`, `projects`, `only`, `unconditional` or `withoutReason`, with the `fields` you pick.                                          |
+| `get_tests`          | Every key of up to 20 tests by `ids`, with the scan's diagnostics about them; ids it can't find come back in `notFound`.                                                               |
+| `scan_diagnostics`   | The problems the scan found, such as a file that failed to parse, by `levels`, `codes` or `path`.                                                                                      |
+| `diff_inventories`   | Changes between saved scans named by `before` and `after`, including renames, moves, newly declared skip states and weakened assertions.                                               |
+| `diff_git`           | Changes between a git ref (`baseRef`) and either the working tree or `headRef`, catching newly skipped, removed and weakened tests live.                                               |
+| `diff_workspace_git` | Changes across every discovered runner (or explicit `frameworks`) between a git ref (`baseRef`) and the working tree or `headRef`, with combined and per-runner summaries.             |
+| `get_run_commands`   | Runner commands for the test files a change (`related`) can affect, with their configs, projects, files and runner caveats.                                                            |
 
 Pass `get_run_commands` a nonempty `related` list, such as `{"related":["tests/login.spec.ts"]}`. It uses the same changed-file matching as `find_tests`. Run a returned command from the scanned `directory` in a POSIX shell. Each command selects whole files; a runner can collect additional tests, and the response includes any caveat from the core scanner. The server never executes the commands.
 
@@ -125,7 +126,7 @@ Answers are JSON, sent both as structured content and as text. Lists come 50 ite
 
 ### Compare against a git ref
 
-`diff_git` takes `baseRef` (such as `"origin/main"`, `"main"`, `"HEAD~1"` or a commit SHA) and an optional `headRef` (omitted to compare against the current working tree), plus the scan arguments and pagination (`limit`, `cursor`). It materializes regular files from the committed git tree into a disposable temporary folder outside the project (removed immediately after scanning), runs the same static scan and diff as `diff_inventories`, and returns `baseCommit`, `headCommit`, `summary` (including `assertionsWeakened`), paged `changes`, `total`, `nextCursor`, `hashesComparable`, `warnings` and `hint`. It never modifies the repository or its `.git` directory.
+`diff_git` takes `baseRef` (such as `"origin/main"`, `"main"`, `"HEAD~1"` or a commit SHA) and an optional `headRef` (omitted to compare against the current working tree), plus the scan arguments and pagination (`limit`, `cursor`). It materializes regular files from the committed git tree into a disposable temporary folder outside the project (removed immediately after scanning), runs the same static scan and diff as `diff_inventories`, and returns `baseCommit`, `headCommit`, `summary` (including `assertionsWeakened`), paged `changes`, `total`, `nextCursor`, `hashesComparable`, `warnings` and `hint`. For multi-runner workspaces, `diff_workspace_git` compares every discovered runner (or an explicit `frameworks` list) in one call and returns combined and per-runner summaries alongside paged `changes` tagged with each runner's `framework`. Neither modifies the repository or its `.git` directory.
 
 ### Compare saved inventories
 
@@ -154,7 +155,7 @@ Answers hold text from the project's files, such as test titles, skip reasons an
 
 ## Versioning
 
-Tool names, their arguments and their answers are the server's API. Before 1.0, a change that breaks them raises the minor version. The setup examples use `test-inventory-mcp@latest` so each launch requests npm's latest published release. If npm enforces a minimum release age, `npx` can select an earlier version until the new release is old enough. Requires [test-inventory 0.17.0](https://github.com/Huldoser/test-inventory/releases/tag/v0.17.0) or a later 0.17 patch; see [CHANGELOG.md](CHANGELOG.md) for release notes.
+Tool names, their arguments and their answers are the server's API. Before 1.0, a change that breaks them raises the minor version. The setup examples use `test-inventory-mcp@latest` so each launch requests npm's latest published release. If npm enforces a minimum release age, `npx` can select an earlier version until the new release is old enough. Requires [test-inventory 0.18.0](https://github.com/Huldoser/test-inventory/releases/tag/v0.18.0) or a later 0.18 patch; see [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## License
 

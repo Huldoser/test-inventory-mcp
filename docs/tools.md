@@ -15,6 +15,7 @@ The request examples show the tool name and arguments, without a JSON-RPC envelo
 - [get_run_commands](#get_run_commands)
 - [discover_runners](#discover_runners)
 - [workspace_summary](#workspace_summary)
+- [diff_workspace_git](#diff_workspace_git)
 
 ## Shared behavior
 
@@ -546,11 +547,11 @@ Response:
   "schemaVersion": 1,
   "tool": {
     "name": "test-inventory",
-    "version": "0.17.0"
+    "version": "0.18.0"
   },
   "framework": "playwright",
-  "beforeToolVersion": "0.17.0",
-  "afterToolVersion": "0.17.0",
+  "beforeToolVersion": "0.18.0",
+  "afterToolVersion": "0.18.0",
   "hashesComparable": true,
   "summary": {
     "added": 0,
@@ -839,13 +840,13 @@ Response:
   "schemaVersion": 1,
   "tool": {
     "name": "test-inventory",
-    "version": "0.17.0"
+    "version": "0.18.0"
   },
   "framework": "playwright",
   "baseCommit": "0ed07286c40f0d2a33804dabfb8a79cbe4c102b2",
   "headCommit": null,
-  "beforeToolVersion": "0.17.0",
-  "afterToolVersion": "0.17.0",
+  "beforeToolVersion": "0.18.0",
+  "afterToolVersion": "0.18.0",
   "hashesComparable": true,
   "summary": {
     "added": 0,
@@ -1343,6 +1344,328 @@ Response:
   ],
   "commands": null,
   "scanErrors": 0,
+  "hint": null
+}
+```
+
+## diff_workspace_git
+
+Available since MCP 0.18.0. Arguments added later have their own compatibility requirements; see [versioning](../README.md#versioning).
+
+Scans every discovered test runner (or the explicit frameworks list) at git ref baseRef and compares against the current working tree (or optional headRef) in one call, without modifying the repository or running tests. Returns combined and per-runner summaries (including newlySkipped, removed and assertionsWeakened) plus paged changes tagged with their framework. Example: {"baseRef": "origin/main"}.
+
+### Arguments
+
+| Field              | Type     | Required | Description                                                                                                                                                                                                                                                                                      |
+| ------------------ | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `baseRef`          | string   | Yes      | Git commit, branch or tag to scan as the base revision. Minimum length: 1.                                                                                                                                                                                                                       |
+| `headRef`          | string   | No       | Optional git commit, branch or tag to scan as head. Omit to compare against the working tree. Minimum length: 1.                                                                                                                                                                                 |
+| `directory`        | string   | No       | A folder inside the project to scan, relative to its root, such as "packages/web". Default: the root. Minimum length: 1.                                                                                                                                                                         |
+| `frameworks`       | string[] | No       | Test runners to scan. Default: every runner discovered in `directory` from package.json manifests, scripts and runner configs. Minimum items: 1. Each item: Values: `playwright`, `vitest`, `jest`, `mocha`, `jasmine`, `cypress`, `webdriverio`, `node`, `bun`.                                 |
+| `patterns`         | string[] | No       | Globs of the test files, relative to `directory`, such as ["tests/**/*.spec.ts"]. Default: the ones the server was started with, or without them the files the configs in `directory` and below it run. Minimum items: 1. Each item: Minimum length: 1.                                          |
+| `expandCases`      | boolean  | No       | Lists each case of a .each or .for table and each pass of a loop as its own test, with the name the runner gives it and caseIndex, as the runner registers them. Ids differ from those without it, so pass the same value to get_tests. Default: false, one test per declaration with caseCount. |
+| `testPackages`     | string[] | No       | Additional package specifiers whose exports are read as this framework's test and assertion functions, such as ["@nuxt/test-utils/playwright"] or ["@fast-check/jest"]. Minimum items: 1. Each item: Minimum length: 1.                                                                          |
+| `assertionHelpers` | string[] | No       | Custom assertion helper names counted as assertions, such as ["assertOrderFilled"], ["ordersPage.expectFilled"] or ["*.expectFilled"]. Minimum items: 1. Each item: Minimum length: 1.                                                                                                           |
+| `limit`            | integer  | No       | The most items to return. Default: `50`. Minimum: 1. Maximum: 200.                                                                                                                                                                                                                               |
+| `cursor`           | string   | No       | nextCursor from the previous answer, for the next page. Keep the other arguments the same. Minimum length: 1.                                                                                                                                                                                    |
+
+### Response fields
+
+| Field               | Type           | Required | Description                                                                                            |
+| ------------------- | -------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `schemaVersion`     | integer        | Yes      |                                                                                                        |
+| `tool`              | Tool           | Yes      |                                                                                                        |
+| `frameworks`        | Framework[]    | Yes      | Canonical list of runners present in either revision.                                                  |
+| `baseCommit`        | string         | Yes      | Resolved 40-character git commit SHA of baseRef.                                                       |
+| `headCommit`        | string or null | Yes      | Resolved 40-character git commit SHA of headRef, or null when comparing the working tree.              |
+| `beforeToolVersion` | string         | Yes      |                                                                                                        |
+| `afterToolVersion`  | string         | Yes      |                                                                                                        |
+| `hashesComparable`  | boolean        | Yes      |                                                                                                        |
+| `summary`           | object         | Yes      | Category counts overlap; changed counts matched tests, while unchanged counts matches with no changes. |
+| `runners`           | object[]       | Yes      | Per-runner diff summary, change count and warnings, in `frameworks` order.                             |
+| `changes`           | object[]       | Yes      | One page of test changes across runners, each paired with its `framework`.                             |
+| `warnings`          | string[]       | Yes      |                                                                                                        |
+| `total`             | integer        | Yes      | All matching items, on every page.                                                                     |
+| `nextCursor`        | string or null | Yes      | Pass it as `cursor` for the next page; null on the last.                                               |
+| `hint`              | string or null | Yes      | What to do next, when there is something to say.                                                       |
+
+Nested test records use the [core output format](https://huldoser.github.io/test-inventory/reference/output).
+
+### Complete example
+
+```json
+{
+  "name": "diff_workspace_git",
+  "arguments": {
+    "baseRef": "HEAD",
+    "limit": 1
+  }
+}
+```
+
+Response:
+
+```json
+{
+  "schemaVersion": 1,
+  "tool": {
+    "name": "test-inventory",
+    "version": "0.18.0"
+  },
+  "frameworks": ["playwright"],
+  "baseCommit": "0ed07286c40f0d2a33804dabfb8a79cbe4c102b2",
+  "headCommit": null,
+  "beforeToolVersion": "0.18.0",
+  "afterToolVersion": "0.18.0",
+  "hashesComparable": true,
+  "summary": {
+    "added": 0,
+    "removed": 0,
+    "moved": 0,
+    "renamed": 0,
+    "bodyChanged": 0,
+    "dependenciesChanged": 1,
+    "newlySkipped": 1,
+    "reEnabled": 0,
+    "stateChanged": 1,
+    "tagsChanged": 0,
+    "assertionsWeakened": 0,
+    "metadataChanged": 1,
+    "changed": 1,
+    "unchanged": 30
+  },
+  "runners": [
+    {
+      "framework": "playwright",
+      "summary": {
+        "added": 0,
+        "removed": 0,
+        "moved": 0,
+        "renamed": 0,
+        "bodyChanged": 0,
+        "dependenciesChanged": 1,
+        "newlySkipped": 1,
+        "reEnabled": 0,
+        "stateChanged": 1,
+        "tagsChanged": 0,
+        "assertionsWeakened": 0,
+        "metadataChanged": 1,
+        "changed": 1,
+        "unchanged": 30
+      },
+      "changeCount": 1,
+      "warnings": []
+    }
+  ],
+  "warnings": [],
+  "changes": [
+    {
+      "framework": "playwright",
+      "change": {
+        "kinds": ["dependenciesChanged", "newlySkipped", "stateChanged", "metadataChanged"],
+        "match": "id",
+        "before": {
+          "dependencyGlobs": [],
+          "fixedWaits": {
+            "perTestMs": 0,
+            "sharedHookMs": 0,
+            "hasNonLiteral": false,
+            "hasVariableCount": false,
+            "traversalLimited": false
+          },
+          "hasAssertionCall": null,
+          "assertionCount": 1,
+          "weakAssertionCount": 0,
+          "vacuousAssertionCount": 0,
+          "unawaitedAssertionCount": 0,
+          "id": "c5e380de5d1489e7",
+          "bodyHash": "7e88c071a1b22e35",
+          "dependencyHash": "39e8ee1d327b67af",
+          "dependencies": [
+            "fixtures/index.ts",
+            "pages/login-page.ts",
+            "playwright.config.ts",
+            "test-data/accounts.ts",
+            "tests/login.spec.ts"
+          ],
+          "hasUnfollowedDependencies": false,
+          "unfollowedDependencies": [],
+          "suiteId": "d9caec00cd2537da",
+          "parentTestId": null,
+          "suitePath": ["login"],
+          "relativeFilePath": "tests/login.spec.ts",
+          "fileName": "login.spec.ts",
+          "lineStart": 9,
+          "lineEnd": 12,
+          "columnStart": 3,
+          "columnEnd": 5,
+          "declaredAt": null,
+          "title": "signs in with email and password",
+          "titleWithoutTags": "signs in with email and password",
+          "hasDynamicTitle": false,
+          "fullName": "login > signs in with email and password",
+          "isTypeTest": false,
+          "state": "active",
+          "isActive": true,
+          "isSkipped": false,
+          "isFixme": false,
+          "isTodo": false,
+          "isExpectedToFail": false,
+          "isNotLoaded": false,
+          "isOnly": false,
+          "isConditional": false,
+          "condition": null,
+          "reason": null,
+          "hasDynamicReason": false,
+          "stateSource": null,
+          "stateLine": null,
+          "isParallel": false,
+          "isSerial": false,
+          "tags": ["@smoke"],
+          "annotations": [],
+          "comments": [],
+          "locks": [],
+          "meta": null,
+          "hooks": {
+            "beforeAll": 0,
+            "beforeEach": 1,
+            "afterEach": 0,
+            "afterAll": 0,
+            "aroundEach": 0,
+            "aroundAll": 0
+          },
+          "timeout": null,
+          "isSlow": false,
+          "slowCondition": null,
+          "retries": null,
+          "retryDelay": null,
+          "retryCondition": null,
+          "repeats": null,
+          "timeoutSource": null,
+          "retriesSource": "config",
+          "repeatsSource": null,
+          "timeoutConfigText": null,
+          "retriesConfigText": "process.env.CI ? 2 : 0",
+          "repeatsConfigText": null,
+          "fixtures": ["loginPage", "page"],
+          "expectCount": 1,
+          "expectedAssertions": null,
+          "expectsAssertions": false,
+          "hasEmptyBody": false,
+          "steps": [],
+          "isBenchmark": false,
+          "isParameterized": false,
+          "caseCount": null,
+          "caseIndex": null,
+          "isInLoop": false,
+          "isInCondition": false,
+          "isInFunction": false,
+          "projects": ["chromium", "webkit", "mobile-smoke"]
+        },
+        "after": {
+          "dependencyGlobs": [],
+          "fixedWaits": {
+            "perTestMs": 0,
+            "sharedHookMs": 0,
+            "hasNonLiteral": false,
+            "hasVariableCount": false,
+            "traversalLimited": false
+          },
+          "hasAssertionCall": null,
+          "assertionCount": 1,
+          "weakAssertionCount": 0,
+          "vacuousAssertionCount": 0,
+          "unawaitedAssertionCount": 0,
+          "id": "c5e380de5d1489e7",
+          "bodyHash": "7e88c071a1b22e35",
+          "dependencyHash": "94a0c5bc7648c09e",
+          "dependencies": [
+            "fixtures/index.ts",
+            "pages/login-page.ts",
+            "playwright.config.ts",
+            "test-data/accounts.ts",
+            "tests/login.spec.ts"
+          ],
+          "hasUnfollowedDependencies": false,
+          "unfollowedDependencies": [],
+          "suiteId": "d9caec00cd2537da",
+          "parentTestId": null,
+          "suitePath": ["login"],
+          "relativeFilePath": "tests/login.spec.ts",
+          "fileName": "login.spec.ts",
+          "lineStart": 9,
+          "lineEnd": 12,
+          "columnStart": 3,
+          "columnEnd": 5,
+          "declaredAt": null,
+          "title": "signs in with email and password",
+          "titleWithoutTags": "signs in with email and password",
+          "hasDynamicTitle": false,
+          "fullName": "login > signs in with email and password",
+          "isTypeTest": false,
+          "state": "skip",
+          "isActive": false,
+          "isSkipped": true,
+          "isFixme": false,
+          "isTodo": false,
+          "isExpectedToFail": false,
+          "isNotLoaded": false,
+          "isOnly": false,
+          "isConditional": false,
+          "condition": null,
+          "reason": null,
+          "hasDynamicReason": false,
+          "stateSource": "test",
+          "stateLine": 9,
+          "isParallel": false,
+          "isSerial": false,
+          "tags": ["@smoke"],
+          "annotations": [],
+          "comments": [],
+          "locks": [],
+          "meta": null,
+          "hooks": {
+            "beforeAll": 0,
+            "beforeEach": 1,
+            "afterEach": 0,
+            "afterAll": 0,
+            "aroundEach": 0,
+            "aroundAll": 0
+          },
+          "timeout": null,
+          "isSlow": false,
+          "slowCondition": null,
+          "retries": null,
+          "retryDelay": null,
+          "retryCondition": null,
+          "repeats": null,
+          "timeoutSource": null,
+          "retriesSource": "config",
+          "repeatsSource": null,
+          "timeoutConfigText": null,
+          "retriesConfigText": "process.env.CI ? 2 : 0",
+          "repeatsConfigText": null,
+          "fixtures": ["loginPage", "page"],
+          "expectCount": 1,
+          "expectedAssertions": null,
+          "expectsAssertions": false,
+          "hasEmptyBody": false,
+          "steps": [],
+          "isBenchmark": false,
+          "isParameterized": false,
+          "caseCount": null,
+          "caseIndex": null,
+          "isInLoop": false,
+          "isInCondition": false,
+          "isInFunction": false,
+          "projects": ["chromium", "webkit", "mobile-smoke"]
+        },
+        "changedFields": ["dependencyHash", "isActive", "isSkipped", "state", "stateSource"]
+      }
+    }
+  ],
+  "total": 1,
+  "nextCursor": null,
   "hint": null
 }
 ```
