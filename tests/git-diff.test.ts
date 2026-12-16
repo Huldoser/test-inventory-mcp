@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { InventoryDiff } from 'test-inventory';
-import { diffGit } from '../src/git-diff.ts';
+import type { Framework, InventoryDiff } from 'test-inventory';
+import { diffGit, diffWorkspaceGit } from '../src/git-diff.ts';
 import { call, callError, connect } from './helpers.ts';
 
 const tempDirs: string[] = [];
@@ -178,5 +178,116 @@ test('confirms order fill', async ({ ordersPage }) => { assertOrderFilled(order)
     await expect(
       diffGit({ root: repo, framework: 'vitest', patterns: [] }, 'HEAD', undefined, {}, controller.signal),
     ).rejects.toThrow('cancelled by client');
+  });
+
+  it('diffs multi-runner workspaces via diff_workspace_git against working tree, headRef, empty repos and errors', async () => {
+    const repo = makeTempDir('ti-mcp-ws-git-');
+    git(['init', '-b', 'main'], repo);
+    mkdirSync(path.join(repo, 'tests'), { recursive: true });
+    mkdirSync(path.join(repo, 'e2e'), { recursive: true });
+    writeFileSync(
+      path.join(repo, 'package.json'),
+      JSON.stringify({ devDependencies: { vitest: '3.0.0', '@playwright/test': '1.65.0' } }),
+    );
+    writeFileSync(
+      path.join(repo, 'vitest.config.ts'),
+      "export default { test: { include: ['tests/**/*.test.ts'] } };\n",
+    );
+    writeFileSync(path.join(repo, 'playwright.config.ts'), "export default { testDir: './e2e' };\n");
+    writeFileSync(
+      path.join(repo, 'tests/orders.test.ts'),
+      "import { expect, test } from 'vitest';\ntest('prices limit order', () => { expect(price).toBe(100); });\ntest('cancels open order', () => { expect(status).toBe('cancelled'); });\n",
+    );
+    writeFileSync(
+      path.join(repo, 'e2e/ticket.spec.ts'),
+      "import { expect, test } from '@playwright/test';\ntest('submits order ticket', async ({ page }) => { await expect(page).toHaveTitle('Orders'); });\n",
+    );
+    git(['add', '-A'], repo);
+    git(['commit', '-m', 'Base multi-runner suite'], repo);
+    const baseSha = git(['rev-parse', 'HEAD'], repo);
+
+    writeFileSync(
+      path.join(repo, 'tests/orders.test.ts'),
+      "import { expect, test } from 'vitest';\ntest.skip('prices limit order', () => { expect(price).toBe(100); });\n",
+    );
+    writeFileSync(
+      path.join(repo, 'e2e/ticket.spec.ts'),
+      "import { expect, test } from '@playwright/test';\ntest('submits order ticket', async ({ page }) => { await expect(page).toHaveTitle('Orders'); });\ntest('cancels order ticket', async ({ page }) => { await expect(page).toHaveTitle('Orders'); });\n",
+    );
+
+    interface WorkspaceDiffGitAnswer {
+      schemaVersion: 1;
+      frameworks: Framework[];
+      baseCommit: string;
+      headCommit: string | null;
+      summary: InventoryDiff['summary'];
+      runners: { framework: Framework; summary: InventoryDiff['summary']; changeCount: number; warnings: string[] }[];
+      changes: { framework: Framework; change: InventoryDiff['changes'][number] }[];
+      total: number;
+      nextCursor: string | null;
+      hint: string | null;
+    }
+
+    const connection = await connect({ root: repo, framework: null, patterns: [] });
+    try {
+      const working = await call<WorkspaceDiffGitAnswer>(connection.client, 'diff_workspace_git', { baseRef: 'HEAD' });
+      expect(working.baseCommit).toBe(baseSha);
+      expect(working.headCommit).toBeNull();
+      expect(working.frameworks).toEqual(['playwright', 'vitest']);
+      expect(working.summary.added).toBe(1);
+      expect(working.summary.removed).toBe(1);
+      expect(working.summary.newlySkipped).toBe(1);
+      expect(working.runners.map((runner) => [runner.framework, runner.changeCount])).toEqual([
+        ['playwright', 2],
+        ['vitest', 2],
+      ]);
+      expect(working.total).toBe(4);
+
+      git(['add', '-A'], repo);
+      git(['commit', '-m', 'Head multi-runner suite'], repo);
+      const headSha = git(['rev-parse', 'HEAD'], repo);
+
+      const committed = await call<WorkspaceDiffGitAnswer>(connection.client, 'diff_workspace_git', {
+        baseRef: baseSha,
+        headRef: headSha,
+        limit: 1,
+      });
+      expect(committed.headCommit).toBe(headSha);
+      expect(committed.changes).toHaveLength(1);
+      expect(committed.nextCursor).not.toBeNull();
+
+      const unchanged = await call<WorkspaceDiffGitAnswer>(connection.client, 'diff_workspace_git', {
+        baseRef: 'HEAD',
+      });
+      expect(unchanged.total).toBe(0);
+      expect(unchanged.hint).toContain('No test changes');
+
+      const badRef = await callError(connection.client, 'diff_workspace_git', { baseRef: '--bad-ref' });
+      expect(badRef).toContain('`baseRef` must be a git branch, tag or commit SHA.');
+    } finally {
+      await connection.close();
+    }
+
+    // Empty git repo with no runners detected gives a clear hint.
+    const emptyRepo = makeTempDir('ti-mcp-ws-empty-');
+    git(['init', '-b', 'main'], emptyRepo);
+    writeFileSync(path.join(emptyRepo, 'README.md'), '# Trading notes\n');
+    git(['add', '-A'], emptyRepo);
+    git(['commit', '-m', 'Init'], emptyRepo);
+    const emptyConn = await connect({ root: emptyRepo, framework: null, patterns: [] });
+    try {
+      const empty = await call<WorkspaceDiffGitAnswer>(emptyConn.client, 'diff_workspace_git', { baseRef: 'HEAD' });
+      expect(empty.frameworks).toEqual([]);
+      expect(empty.hint).toContain('No supported test runner');
+    } finally {
+      await emptyConn.close();
+    }
+
+    // Aborted signal propagates immediately.
+    const controller = new AbortController();
+    controller.abort(new Error('cancelled workspace diff'));
+    await expect(
+      diffWorkspaceGit({ root: repo, framework: null, patterns: [] }, 'HEAD', undefined, {}, controller.signal),
+    ).rejects.toThrow('cancelled workspace diff');
   });
 });
