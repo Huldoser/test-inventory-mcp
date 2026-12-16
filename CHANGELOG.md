@@ -1,5 +1,11 @@
 # test-inventory-mcp
 
+## 0.18.0
+
+### Minor Changes
+
+- [#95](https://github.com/Huldoser/test-inventory-mcp/pull/95) [`2893a92`](https://github.com/Huldoser/test-inventory-mcp/commit/2893a92edda1fc0a198a864622116b19c8ae3e02) - Require `test-inventory` `^0.18.0` and add the `diff_workspace_git` tool to compare every discovered test runner (or an explicit `frameworks` list) against a git ref (`baseRef`) and either the working tree or `headRef` in one call, returning combined and per-runner diff summaries alongside paged changes.
+
 ## 0.17.0
 
 ### Minor Changes
