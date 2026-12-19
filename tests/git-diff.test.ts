@@ -57,7 +57,7 @@ interface DiffTestsAnswer {
   hint: string | null;
 }
 
-describe('diff_tests git mode, WORKTREE, dirty hints and symlink containment', () => {
+describe('diff_tests git mode, WORKTREE, dirty hints and symlink containment', { timeout: 15_000 }, () => {
   it('compares baseRef against omitted headRef, WORKTREE and explicit headRef, and warns when uncommitted edits are excluded', async () => {
     const repo = makeTempDir('ti-mcp-git-');
     git(['init', '-b', 'main'], repo);

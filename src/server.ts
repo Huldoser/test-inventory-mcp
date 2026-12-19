@@ -8,6 +8,7 @@ import {
   type ConfigRecord,
   type Diagnostic,
   type Framework,
+  type GuardrailChange,
   type Inventory,
   type InventoryDiff,
   type InventoryFilter,
@@ -246,6 +247,7 @@ function normalizeSavedDiff(
     hashesComparable: single.hashesComparable,
     summary: single.summary,
     diffs: [single],
+    guardrails: single.guardrails,
     warnings: single.warnings,
   };
 }
@@ -642,6 +644,7 @@ export function createServer(config: ServerConfig): McpServer {
           changeCount: number;
           warnings: string[];
         }[];
+        guardrails: GuardrailChange[];
         warnings: string[];
         changes: StampedTestChange[];
         total: number;
@@ -673,6 +676,11 @@ export function createServer(config: ServerConfig): McpServer {
             type: 'array',
             items: ref('DiffRunner'),
             description: 'Per-runner diff summary, change count and warnings in `frameworks` order.',
+          },
+          guardrails: {
+            type: 'array',
+            items: ref('GuardrailChange'),
+            description: 'Config, script, workflow and uncollected-file guardrail weakenings.',
           },
           warnings: {
             type: 'array',
@@ -764,6 +772,7 @@ export function createServer(config: ServerConfig): McpServer {
           hashesComparable: diff.hashesComparable,
           summary: diff.summary,
           runners,
+          guardrails: diff.guardrails,
           warnings: diff.warnings,
           changes: page,
           total: allChanges.length,

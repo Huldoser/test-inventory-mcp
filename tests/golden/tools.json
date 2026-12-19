@@ -2394,6 +2394,35 @@
           ],
           "type": "string"
         },
+        "GuardrailChange": {
+          "properties": {
+            "kind": {
+              "$ref": "#/definitions/GuardrailKind"
+            },
+            "lineStart": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "relativeFilePath": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "relativeFilePath",
+            "lineStart",
+            "message"
+          ],
+          "type": "object"
+        },
+        "GuardrailKind": {
+          "type": "string"
+        },
         "MatchMethod": {
           "enum": [
             "id",
@@ -2505,6 +2534,13 @@
           },
           "type": "array"
         },
+        "guardrails": {
+          "description": "Config, script, workflow and uncollected-file guardrail weakenings.",
+          "items": {
+            "$ref": "#/definitions/GuardrailChange"
+          },
+          "type": "array"
+        },
         "hashesComparable": {
           "description": "Whether body/dependency hashes and rename/weakened-assertion checks are comparable.",
           "type": "boolean"
@@ -2568,6 +2604,7 @@
         "hashesComparable",
         "summary",
         "runners",
+        "guardrails",
         "warnings",
         "changes",
         "total",

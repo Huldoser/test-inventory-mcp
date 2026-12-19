@@ -96,8 +96,9 @@ const definitions: Record<string, JsonSchema> = {
   SettingSource: { type: 'string', enum: knownValues('SettingSource') },
   MatchMethod: { type: 'string', enum: knownValues('MatchMethod') },
   ChangeKind: { type: 'string', enum: knownValues('ChangeKind') },
-  // Open string union in v1.json (`anyOf: [enum, { type: "string" }]`); input validation still uses DIAGNOSTIC_CODES.
+  // Open string unions in v1.json / diff-v1.json (`anyOf: [enum, { type: "string" }]`).
   DiagnosticCode: { type: 'string' },
+  GuardrailKind: { type: 'string' },
   Group: {
     type: 'object',
     properties: {

@@ -364,7 +364,7 @@ Response:
       "framework": "playwright",
       "id": "dbb8916ae393be67",
       "bodyHash": "3bd267efc7ff4ded",
-      "dependencyHash": "869e75d97d6f8682",
+      "dependencyHash": "88ef3acd912615b6",
       "dependencies": [
         "fixtures/index.ts",
         "pages/login-page.ts",
@@ -564,6 +564,7 @@ Compares tests across git revisions (`baseRef`, optional `headRef`) or two saved
 | `hashesComparable`    | boolean             | Yes      | Whether body/dependency hashes and rename/weakened-assertion checks are comparable.           |
 | `summary`             | DiffSummary         | Yes      | Combined change category counts across compared runners.                                      |
 | `runners`             | DiffRunner[]        | Yes      | Per-runner diff summary, change count and warnings in `frameworks` order.                     |
+| `guardrails`          | GuardrailChange[]   | Yes      | Config, script, workflow and uncollected-file guardrail weakenings.                           |
 | `warnings`            | string[]            | Yes      | Comparison warnings (such as tool version mismatch or scan errors).                           |
 | `changes`             | StampedTestChange[] | Yes      | One page of test changes stamped with `framework`.                                            |
 | `total`               | integer             | Yes      | Total matching items across pages.                                                            |
@@ -592,8 +593,8 @@ Response:
   "baseCommit": "0ed07286c40f0d2a33804dabfb8a79cbe4c102b2",
   "headCommit": null,
   "includesWorkingTree": true,
-  "beforeToolVersion": "0.18.0",
-  "afterToolVersion": "0.18.0",
+  "beforeToolVersion": "0.19.0",
+  "afterToolVersion": "0.19.0",
   "hashesComparable": true,
   "summary": {
     "added": 0,
@@ -634,6 +635,7 @@ Response:
       "warnings": []
     }
   ],
+  "guardrails": [],
   "warnings": [],
   "changes": [
     {
@@ -656,7 +658,7 @@ Response:
         "unawaitedAssertionCount": 0,
         "id": "c5e380de5d1489e7",
         "bodyHash": "7e88c071a1b22e35",
-        "dependencyHash": "39e8ee1d327b67af",
+        "dependencyHash": "a6e8610e32cc978a",
         "dependencies": [
           "fixtures/index.ts",
           "pages/login-page.ts",
@@ -754,7 +756,7 @@ Response:
         "unawaitedAssertionCount": 0,
         "id": "c5e380de5d1489e7",
         "bodyHash": "7e88c071a1b22e35",
-        "dependencyHash": "94a0c5bc7648c09e",
+        "dependencyHash": "7983657d7cf0bae8",
         "dependencies": [
           "fixtures/index.ts",
           "pages/login-page.ts",
