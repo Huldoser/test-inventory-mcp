@@ -54,7 +54,7 @@ const messages = [
     jsonrpc: '2.0',
     id: 3,
     method: 'tools/call',
-    params: { name: 'diff_inventories', arguments: { before: 'before.json', after: 'after.json' } },
+    params: { name: 'diff_tests', arguments: { before: 'before.json', after: 'after.json' } },
   },
   {
     jsonrpc: '2.0',
@@ -104,6 +104,7 @@ assert.ok(globMatch.tests[0].dependencyGlobs.some((patterns) => patterns.include
 assert.equal(responses.get(5).result.structuredContent.total, 0);
 assert.deepEqual(responses.get(6).result.structuredContent.commands, [
   {
+    framework: 'vitest',
     config: null,
     projects: [],
     files: ['tests/venues.test.ts'],

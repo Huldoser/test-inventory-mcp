@@ -17,10 +17,14 @@ Notes for coding agents working in this repository. People should read CONTRIBUT
 
 ## Layout
 
-- `src/server.ts`: the four tools, their descriptions and the server's instructions.
-- `src/project.ts`: what a call scans, and the checks that keep `directory` and `patterns` inside the project.
-- `src/page.ts`: pages, cursors and the size limit of an answer. `src/schema.ts`: output schemas from
-  test-inventory's `schema/v1.json`.
+- `src/server.ts`: the six unified workspace-first tools (`test_summary`, `find_tests`, `get_tests`,
+  `scan_diagnostics`, `diff_tests`, `get_run_commands`), their descriptions and the server's instructions.
+- `src/project.ts` and `src/git-diff.ts`: workspace and git-diff execution, plus the boundary checks that keep
+  `directory`, `patterns`, test files, configs and dependencies inside the project.
+- `src/cache.ts`: short-TTL in-memory LRU cache and live git/filesystem workspace fingerprinting.
+- `src/saved-inventory.ts`: bounded, root-contained reader for saved single-runner and workspace JSON scans.
+- `src/page.ts`: pages, cursors and the size limit of an answer. `src/schema.ts`: compact structural output schemas
+  from test-inventory's `schema/v1.json` and `schema/diff-v1.json`.
 - `src/command-line.ts` and `src/bin.ts`: the start command.
 - `tests/golden/tools.json`: the tool list as clients get it, updated only with `npx vitest run tests/server.test.ts -u`
   and reviewed: a change there changes what every agent reads.

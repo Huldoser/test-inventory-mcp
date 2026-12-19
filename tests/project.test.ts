@@ -4,7 +4,7 @@ import path from 'node:path';
 import * as filesystem from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parseCommandLine } from '../src/command-line.ts';
-import { relatedIn, scanProject } from '../src/project.ts';
+import { assertFilesInside, clearScanCache, relatedIn, scanWorkspaceProject } from '../src/project.ts';
 import { call, callError, connect, type Connection } from './helpers.ts';
 
 vi.mock('node:fs/promises', { spy: true });
@@ -68,16 +68,17 @@ describe('what a tool call scans', () => {
   );
   it('accepts a project subdirectory when the configured root is a filesystem root', async () => {
     const volume = path.parse(root).root;
-    const inventory = await scanProject(
+    const workspace = await scanWorkspaceProject(
       { root: volume, framework: 'playwright', patterns: [] },
       {
         directory: path.relative(volume, root),
         patterns: ['tests/stop-loss.spec.ts'],
       },
     );
-    expect(inventory.tests).toHaveLength(1);
+    expect(workspace.inventories[0].tests).toHaveLength(1);
   });
   it('keeps a completed scan when a source file disappears before the boundary check', async () => {
+    clearScanCache();
     const original = (await vi.importActual<typeof filesystem>('node:fs/promises')).realpath;
     const canonical = await original(root);
     const spy = vi.spyOn(filesystem, 'realpath').mockImplementation(async (file, options) => {
@@ -86,19 +87,37 @@ describe('what a tool call scans', () => {
       return original(file, options as never);
     });
     try {
-      const inventory = await scanProject(
+      const workspace = await scanWorkspaceProject(
         { root: canonical, framework: 'playwright', patterns: ['tests/stop-loss.spec.ts'] },
         {},
       );
-      expect(inventory.tests).toHaveLength(1);
+      expect(workspace.inventories[0].tests).toHaveLength(1);
     } finally {
       spy.mockRestore();
     }
+  });
+  it('deduplicates repeated dependency paths during assertFilesInside', async () => {
+    const original = (await vi.importActual<typeof filesystem>('node:fs/promises')).realpath;
+    const canonical = await original(root);
+    const spy = vi.spyOn(filesystem, 'realpath');
+    spy.mockClear();
+    await assertFilesInside(canonical, canonical, [
+      'pages/order-ticket.ts',
+      './pages/order-ticket.ts',
+      'pages/order-ticket.ts',
+    ]);
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
   });
   it('refuses test files reached through a link outside the project', async () => {
     expect(
       await callError(connection.client, 'find_tests', { framework: 'vitest', patterns: ['shared/*.test.ts'] }),
     ).toContain('outside the project');
+  });
+  it('refuses passing both framework and frameworks in one call', async () => {
+    expect(await callError(connection.client, 'find_tests', { framework: 'playwright', frameworks: ['vitest'] })).toBe(
+      'Pass either `framework` (one runner) or `frameworks` (a list of runners), not both.',
+    );
   });
   it('counts the files that fail to parse as scan errors, and says where to look', async () => {
     const answer = await call(connection.client, 'find_tests');
@@ -171,7 +190,7 @@ describe('what a tool call scans', () => {
 
   it('uses the patterns of the start command for another framework a call names', async () => {
     const answer = await call(connection.client, 'test_summary', { framework: 'vitest' });
-    expect(answer).toMatchObject({ framework: 'vitest', summary: { fileCount: 3 } });
+    expect(answer).toMatchObject({ frameworks: ['vitest'], summary: { fileCount: 3 } });
   });
 });
 
@@ -181,7 +200,7 @@ describe('a cancelled tool call', () => {
     const reason = new Error('The agent cancelled the stop-loss question.');
     controller.abort(reason);
     const config = { root, framework: 'playwright' as const, patterns: ['tests/**/*.spec.ts'] };
-    await expect(scanProject(config, {}, controller.signal)).rejects.toBe(reason);
+    await expect(scanWorkspaceProject(config, {}, controller.signal)).rejects.toBe(reason);
   });
 });
 
