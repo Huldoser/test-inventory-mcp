@@ -1,6 +1,6 @@
 import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { Inventory } from 'test-inventory';
+import type { Inventory, WorkspaceInventory } from 'test-inventory';
 import { isInside } from './project.ts';
 
 /** Bounds the memory of parsing a saved scan before its schema is checked by the core. */
@@ -20,7 +20,11 @@ async function readable<T>(file: string, signal: AbortSignal | undefined, read: 
 }
 
 /** Reads a complete JSON scan inside the server's project; its contents remain untrusted project data. */
-export async function readInventory(root: string, file: string, signal?: AbortSignal): Promise<Inventory> {
+export async function readInventory(
+  root: string,
+  file: string,
+  signal?: AbortSignal,
+): Promise<Inventory | WorkspaceInventory> {
   signal?.throwIfAborted();
   let real: string;
   try {
@@ -41,7 +45,7 @@ export async function readInventory(root: string, file: string, signal?: AbortSi
     );
   const content = await readable(file, signal, () => readFile(real, { encoding: 'utf8', signal }));
   try {
-    return JSON.parse(content) as Inventory;
+    return JSON.parse(content) as Inventory | WorkspaceInventory;
   } catch {
     throw new Error(`The inventory "${file}" is not JSON. Save the full scan without --fields or --format jsonl.`);
   }

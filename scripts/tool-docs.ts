@@ -111,7 +111,6 @@ export async function toolDocs(): Promise<string> {
     execFileSync('git', ['add', '-A'], { cwd: root, env: gitEnv });
     execFileSync('git', ['commit', '-m', 'Initial trading-web tests'], { cwd: root, env: gitEnv });
     const inventory = await scan({ root, framework: 'playwright', patterns: ['tests/**/*.spec.ts'] });
-    writeFileSync(path.join(root, 'before.json'), JSON.stringify(inventory));
     const login = path.join(root, 'tests/login.spec.ts');
     writeFileSync(
       login,
@@ -120,28 +119,20 @@ export async function toolDocs(): Promise<string> {
         "test.skip('signs in with email and password'",
       ),
     );
-    writeFileSync(
-      path.join(root, 'after.json'),
-      JSON.stringify(await scan({ root, framework: 'playwright', patterns: ['tests/**/*.spec.ts'] })),
-    );
     const requests: Record<string, Record<string, unknown>> = {
-      get_run_commands: { related: ['tests/login.spec.ts'] },
-      discover_runners: {},
-      workspace_summary: { states: ['skip', 'fixme'] },
       test_summary: { states: ['skip', 'fixme'], groupBy: 'file', limit: 2 },
       find_tests: { states: ['skip', 'fixme'], fields: ['fullName', 'state', 'condition', 'reason'], limit: 2 },
       get_tests: { ids: [inventory.tests.find((test) => test.isFixme)?.id] },
       scan_diagnostics: { levels: ['error'], limit: 2 },
-      diff_inventories: { before: 'before.json', after: 'after.json', limit: 1 },
-      diff_git: { baseRef: 'HEAD', limit: 1 },
-      diff_workspace_git: { baseRef: 'HEAD', limit: 1 },
+      diff_tests: { baseRef: 'HEAD', limit: 1 },
+      get_run_commands: { related: ['tests/login.spec.ts'] },
     };
     const lines = [
       '# MCP tool reference',
       '',
       "Generated from the server's tool schemas and real calls. Regenerate with `npm run docs:tools`; `npm run docs:check` checks drift.",
       '',
-      'These examples scan a disposable copy of the made-up trading app. A login test is marked skip between the saved before and after scans. No project code is executed.',
+      'These examples scan a disposable copy of the made-up trading app. A login test is marked skip in the working tree after the initial commit. No project code is executed.',
       '',
       'The request examples show the tool name and arguments, without a JSON-RPC envelope. Responses show the complete structuredContent object; the server also returns the same JSON as text. Paths are relative to the configured project.',
       '',
@@ -149,7 +140,8 @@ export async function toolDocs(): Promise<string> {
       '',
       '## Shared behavior',
       '',
-      '- The scan tools reread files on each call. diff_inventories reads saved scans instead.',
+      '- All six tools are workspace-first by default: when `--framework` was not pinned at startup and neither `framework` nor `frameworks` is passed, each call discovers every supported runner in `directory` and reconciles overlapping files.',
+      '- Recent workspace scans and git diffs reuse a short-TTL in-memory LRU cache keyed by file and git-status fingerprints so pagination and chained tool calls avoid redundant scans while invalidating immediately on any file edit, creation or deletion.',
       '- Input objects reject unknown keys. Keep the other arguments unchanged when passing nextCursor back as cursor.',
       '- A null nextCursor ends pagination. get_tests uses remaining ids instead of a cursor when a response is full.',
       '- directory and related paths are relative to the configured server root. patterns and diagnostic path are relative to directory; narrowing directory does not change the base of related.',
@@ -159,12 +151,8 @@ export async function toolDocs(): Promise<string> {
       '',
     ];
     const since: Record<string, string> = {
-      diff_inventories: '0.8.0',
       get_run_commands: '0.12.0',
-      diff_git: '0.14.0',
-      discover_runners: '0.17.0',
-      workspace_summary: '0.17.0',
-      diff_workspace_git: '0.18.0',
+      diff_tests: '0.19.0',
     };
     for (const tool of tools as Tool[]) {
       const args = requests[tool.name];

@@ -1,12 +1,20 @@
 import path from 'node:path';
-import { filterInventory, scan, type Diagnostic, type TestRecord } from 'test-inventory';
+import {
+  filterInventory,
+  scan,
+  type ConfigRecord,
+  type Diagnostic,
+  type Framework,
+  type TestRecord,
+} from 'test-inventory';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { INSTRUCTIONS } from '../src/server.ts';
+import { INSTRUCTIONS, type StampedDiagnostic, type StampedTestRecord } from '../src/server.ts';
 import { call, callError, connect, tradingWeb, type Connection, type Era } from './helpers.ts';
 
 interface FoundTests {
+  frameworks: Framework[];
   total: number;
-  tests: Partial<TestRecord>[];
+  tests: (Partial<TestRecord> & { id: string; framework: Framework })[];
   nextCursor: string | null;
   scanErrors: number;
   hint: string | null;
@@ -26,19 +34,15 @@ describe.each(['2026-07-28', '2025-11-25'] as Era[])('a client of the %s revisio
   });
   afterEach(() => connection.close());
 
-  it('gets the ten tools, read-only, as recorded in tests/golden/tools.json', async () => {
+  it('gets the six tools, read-only, as recorded in tests/golden/tools.json', async () => {
     const { tools } = await connection.client.listTools();
     expect(tools.map((tool) => tool.name)).toEqual([
       'test_summary',
       'find_tests',
       'get_tests',
       'scan_diagnostics',
-      'diff_inventories',
-      'diff_git',
+      'diff_tests',
       'get_run_commands',
-      'discover_runners',
-      'workspace_summary',
-      'diff_workspace_git',
     ]);
     for (const tool of tools) {
       expect(tool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: false });
@@ -55,18 +59,25 @@ describe.each(['2026-07-28', '2025-11-25'] as Era[])('a client of the %s revisio
   it('gets the skipped tests with their reasons, as structured content and as its JSON text', async () => {
     const result = await connection.client.callTool({ name: 'find_tests', arguments: { states: ['skip'] } });
     const answer = result.structuredContent as FoundTests;
-    expect(answer.tests.map((test) => [test.fullName, test.reason, test.condition])).toEqual([
+    expect(answer.tests.map((test) => [test.framework, test.fullName, test.reason, test.condition])).toEqual([
       [
+        'playwright',
         'price alerts > notifies when the price crosses above the alert',
         'Alerts only trigger while the market is open',
         'isMarketClosed()',
       ],
       [
+        'playwright',
         'price alerts > does not notify for a price that was never reached',
         'Alerts only trigger while the market is open',
         'isMarketClosed()',
       ],
-      ['price alerts > deletes an alert', 'Alerts only trigger while the market is open', 'isMarketClosed()'],
+      [
+        'playwright',
+        'price alerts > deletes an alert',
+        'Alerts only trigger while the market is open',
+        'isMarketClosed()',
+      ],
     ]);
     expect(result.content).toEqual([{ type: 'text', text: JSON.stringify(result.structuredContent) }]);
   });
@@ -79,15 +90,15 @@ describe('find_tests', () => {
   });
   afterEach(() => connection.close());
 
-  it('returns the default keys of each test, with id first', async () => {
+  it('returns the default keys of each test, with id and framework first', async () => {
     const answer = await call<FoundTests>(connection.client, 'find_tests', { states: ['expectedToFail'] });
     expect(answer).toEqual({
-      framework: 'playwright',
-      frameworkVersion: '1.63.0',
+      frameworks: ['playwright'],
       total: 1,
       tests: [
         {
           id: '228b371fb6239871',
+          framework: 'playwright',
           fullName: 'backtests > exports trades to CSV',
           relativeFilePath: 'tests/backtest.spec.ts',
           lineStart: 20,
@@ -103,13 +114,13 @@ describe('find_tests', () => {
     });
   });
 
-  it('picks the keys named in fields, and keeps id', async () => {
+  it('picks the keys named in fields, and keeps id and framework', async () => {
     const answer = await call<FoundTests>(connection.client, 'find_tests', {
       states: ['fixme'],
       fields: ['stateSource', 'annotations'],
     });
     expect(answer.tests.map((test) => Object.keys(test))).toEqual(
-      Array.from({ length: 4 }, () => ['id', 'stateSource', 'annotations']),
+      Array.from({ length: 4 }, () => ['id', 'framework', 'stateSource', 'annotations']),
     );
   });
 
@@ -163,8 +174,13 @@ describe('find_tests', () => {
       filterInventory(expected, { related }).tests.map((test) => test.fullName),
     );
     expect(answer.total).toBeGreaterThan(0);
-    const summary = await call<{ summary: { testCount: number } }>(connection.client, 'test_summary', { related });
+    const summary = await call<{ summary: { testCount: number }; commands: { framework: string }[] }>(
+      connection.client,
+      'test_summary',
+      { related },
+    );
     expect(summary.summary.testCount).toBe(answer.total);
+    expect(summary.commands[0]?.framework).toBe('playwright');
   });
 
   it('refuses a changed file outside the project', async () => {
@@ -222,32 +238,39 @@ describe('test_summary', () => {
   });
   afterEach(() => connection.close());
 
-  it("returns test-inventory's summary, without groups unless asked", async () => {
+  it("returns test-inventory's combined and per-runner summary, with empty commands and null groups by default", async () => {
     const answer = await call(connection.client, 'test_summary');
     expect(answer).toEqual({
-      framework: 'playwright',
-      frameworkVersion: '1.63.0',
+      frameworks: ['playwright'],
       summary: expected.summary,
-      configs: expected.configs,
+      runners: [
+        {
+          framework: 'playwright',
+          frameworkVersion: '1.63.0',
+          summary: expected.summary,
+          configs: expected.configs,
+          scanErrors: 0,
+        },
+      ],
       groups: null,
       total: null,
       nextCursor: null,
+      commands: [],
       scanErrors: 0,
       hint: null,
     });
   });
 
   it('counts the tests each project runs, with the configs that name the projects', async () => {
-    const answer = await call<{ configs: { projects: { name: string }[] }[]; groups: { key: string }[] }>(
-      connection.client,
-      'test_summary',
-      { states: ['active'], groupBy: 'project' },
-    );
-    expect(answer.configs.flatMap((config) => config.projects.map((project) => project.name))).toEqual([
-      'chromium',
-      'webkit',
-      'mobile-smoke',
-    ]);
+    const answer = await call<{
+      runners: { configs: ConfigRecord[] }[];
+      groups: { key: string }[];
+    }>(connection.client, 'test_summary', { states: ['active'], groupBy: 'project' });
+    expect(
+      answer.runners.flatMap((runner) =>
+        runner.configs.flatMap((config) => (config.projects ?? []).map((project) => project.name)),
+      ),
+    ).toEqual(['chromium', 'webkit', 'mobile-smoke']);
     const active = expected.tests.filter((test) => test.state === 'active');
     expect(answer.groups.map((group) => group)).toEqual(
       ['chromium', 'mobile-smoke', 'webkit'].map((key) => {
@@ -257,7 +280,7 @@ describe('test_summary', () => {
     );
   });
 
-  it('counts the matching tests of each file, sorted by path', async () => {
+  it('counts the matching tests of each file or runner, sorted by key', async () => {
     const answer = await call<{ summary: { testCount: number; fileCount: number }; groups: object[] }>(
       connection.client,
       'test_summary',
@@ -306,6 +329,12 @@ describe('test_summary', () => {
         notLoadedCount: 0,
       },
     ]);
+
+    const byRunner = await call<{ groups: { key: string; testCount: number }[] }>(connection.client, 'test_summary', {
+      states: ['skip', 'fixme'],
+      groupBy: 'runner',
+    });
+    expect(byRunner.groups).toEqual([expect.objectContaining({ key: 'playwright', testCount: 7 })]);
   });
 
   it('counts the tests of each tag and pages the groups', async () => {
@@ -334,16 +363,26 @@ describe('get_tests', () => {
   });
   afterEach(() => connection.close());
 
-  it('returns every key of the tests in the order asked, with their diagnostics', async () => {
+  it('returns every key of the tests stamped with framework in the order asked, with their diagnostics', async () => {
     const quote = expected.tests.find((test) => test.id === '8be9925edcd4647c') as TestRecord;
     const login = expected.tests.find((test) => test.id === 'dbb8916ae393be67') as TestRecord;
-    const answer = await call<{ tests: TestRecord[]; diagnostics: Diagnostic[]; notFound: string[]; hint: string }>(
-      connection.client,
-      'get_tests',
-      { ids: ['8be9925edcd4647c', '0000000000000000', 'dbb8916ae393be67', '8be9925edcd4647c'] },
-    );
-    expect(answer.tests).toEqual([quote, login]);
-    expect(answer.diagnostics.map((diagnostic) => diagnostic.code)).toEqual(['dynamic-title']);
+    const answer = await call<{
+      frameworks: Framework[];
+      tests: StampedTestRecord[];
+      diagnostics: StampedDiagnostic[];
+      notFound: string[];
+      hint: string;
+    }>(connection.client, 'get_tests', {
+      ids: ['8be9925edcd4647c', '0000000000000000', 'dbb8916ae393be67', '8be9925edcd4647c'],
+    });
+    expect(answer.frameworks).toEqual(['playwright']);
+    expect(answer.tests).toEqual([
+      { framework: 'playwright', ...quote },
+      { framework: 'playwright', ...login },
+    ]);
+    expect(answer.diagnostics.map((diagnostic) => [diagnostic.framework, diagnostic.code])).toEqual([
+      ['playwright', 'dynamic-title'],
+    ]);
     expect(answer.notFound).toEqual(['0000000000000000']);
     expect(answer.hint).toBe('Ids in notFound are not in this scan; find_tests returns the current ones.');
   });
@@ -355,12 +394,10 @@ describe('get_tests', () => {
 
   it('returns as many tests as fit, and the other ids in remaining, as dependencies can be long', async () => {
     const ids = expected.tests.slice(0, 20).map((test) => test.id);
-    const answer = await call<{ tests: TestRecord[]; remaining: string[]; hint: string }>(
+    const answer = await call<{ tests: StampedTestRecord[]; remaining: string[]; hint: string }>(
       connection.client,
       'get_tests',
-      {
-        ids,
-      },
+      { ids },
     );
     expect(JSON.stringify(answer).length).toBeLessThanOrEqual(30_000);
     expect(answer.remaining.length).toBeGreaterThan(0);
@@ -388,14 +425,13 @@ describe('scan_diagnostics', () => {
       await call<{ diagnostics: Diagnostic[] }>(connection.client, 'scan_diagnostics', { ...withSimulator, ...args })
     ).diagnostics.map((diagnostic) => `${diagnostic.relativeFilePath} ${diagnostic.code}`);
 
-  it('returns every problem of the scan by default', async () => {
+  it('returns every problem of the scan stamped with framework by default', async () => {
     const answer = await call(connection.client, 'scan_diagnostics', withSimulator);
     const scanned = await scan({ root: tradingWeb.root, ...withSimulator, framework: 'playwright' });
     expect(answer).toEqual({
-      framework: 'playwright',
-      frameworkVersion: '1.63.0',
+      frameworks: ['playwright'],
       total: 4,
-      diagnostics: scanned.diagnostics,
+      diagnostics: scanned.diagnostics.map((diagnostic) => ({ framework: 'playwright', ...diagnostic })),
       nextCursor: null,
       hint: null,
     });
@@ -441,6 +477,7 @@ describe('expandCases', () => {
     expect(plain.tests).toEqual([
       {
         id: '8be9925edcd4647c',
+        framework: 'playwright',
         fullName: 'quotes > `shows a live quote for ${symbol}`',
         caseIndex: null,
         caseCount: 4,
@@ -457,7 +494,7 @@ describe('expandCases', () => {
 
   it('finds the ids of expanded tests only when get_tests expands too, and counts the runner tests', async () => {
     const found = await call<FoundTests>(connection.client, 'find_tests', { grep: 'AMZN', expandCases: true });
-    const ids = found.tests.map((test) => test.id as string);
+    const ids = found.tests.map((test) => test.id);
     const expanded = await call<{ tests: TestRecord[]; notFound: string[] }>(connection.client, 'get_tests', {
       ids,
       expandCases: true,
@@ -478,11 +515,13 @@ describe('a server started without test files', () => {
   });
   afterEach(() => connection.close());
 
-  it('asks for a framework when the project uses several runners', async () => {
-    expect(await callError(connection.client, 'test_summary')).toBe(
-      '`framework` is needed, as the project uses Playwright, Vitest and Jest: scan it once with each of ' +
-        '"playwright", "vitest", "jest".',
+  it('discovers and scans all runners in a multi-runner workspace automatically', async () => {
+    const answer = await call<{ frameworks: Framework[]; runners: { framework: Framework }[] }>(
+      connection.client,
+      'test_summary',
     );
+    expect(answer.frameworks).toEqual(['playwright', 'vitest', 'jest']);
+    expect(answer.runners.map((runner) => runner.framework)).toEqual(['playwright', 'vitest', 'jest']);
   });
 
   it('takes the runner the project in `directory` uses when the call names none', async () => {
@@ -490,14 +529,14 @@ describe('a server started without test files', () => {
       ['order-service', 'vitest'],
       ['settlement-service', 'jest'],
     ] as const) {
-      const answer = await call<{ framework: string; summary: { testCount: number } }>(
+      const answer = await call<{ frameworks: string[]; summary: { testCount: number } }>(
         connection.client,
         'test_summary',
         { directory },
       );
       const scanned = await scan({ root: path.join(path.dirname(tradingWeb.root), directory), framework });
       expect(scanned.summary.testCount).toBeGreaterThan(0);
-      expect(answer).toMatchObject({ framework, summary: { testCount: scanned.summary.testCount } });
+      expect(answer).toMatchObject({ frameworks: [framework], summary: { testCount: scanned.summary.testCount } });
     }
   });
 
@@ -519,24 +558,26 @@ describe('a server started without test files', () => {
   });
 
   it('scans the directory, framework and patterns a call gives', async () => {
-    const answer = await call<{ framework: string; frameworkVersion: string; summary: { testCount: number } }>(
-      connection.client,
-      'test_summary',
-      { directory: 'order-service', framework: 'vitest', patterns: ['tests/**/*.test.ts'] },
-    );
+    const answer = await call<{
+      frameworks: string[];
+      runners: { frameworkVersion: string | null }[];
+      summary: { testCount: number };
+    }>(connection.client, 'test_summary', {
+      directory: 'order-service',
+      framework: 'vitest',
+      patterns: ['tests/**/*.test.ts'],
+    });
     const orderService = await scan({
       root: path.join(path.dirname(tradingWeb.root), 'order-service'),
       patterns: ['tests/**/*.test.ts'],
       framework: 'vitest',
     });
-    expect(answer).toMatchObject({
-      framework: 'vitest',
-      frameworkVersion: orderService.frameworkVersion,
-      summary: { testCount: 14 },
-    });
+    expect(answer.frameworks).toEqual(['vitest']);
+    expect(answer.runners[0]?.frameworkVersion).toBe(orderService.frameworkVersion);
+    expect(answer.summary.testCount).toBe(14);
   });
 
-  it('says when no file matched, in every tool', async () => {
+  it('says when no file matched, in every scan tool', async () => {
     const args = { directory: 'order-service', framework: 'vitest', patterns: ['e2e/**/*.spec.ts'] };
     const hint =
       'No test file was found, so there is nothing to report: check `patterns` and `directory`; scan_diagnostics says why.';
@@ -546,5 +587,6 @@ describe('a server started without test files', () => {
       hint: `${hint} Ids in notFound are not in this scan; find_tests returns the current ones.`,
     });
     expect(await call(connection.client, 'scan_diagnostics', args)).toMatchObject({ hint });
+    expect(await call(connection.client, 'get_run_commands', args)).toMatchObject({ commands: [], hint });
   });
 });

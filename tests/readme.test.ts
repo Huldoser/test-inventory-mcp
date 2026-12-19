@@ -29,20 +29,13 @@ describe('README', () => {
     expect(documented).toEqual(help);
   });
 
-  it('names every runner test-inventory reads, which `framework` takes', async () => {
+  it('names every runner test-inventory reads, which `framework` and `frameworks` take', async () => {
     const runners = (inventorySchema.definitions.Framework.anyOf[0] as { enum: string[] }).enum;
     const { tools } = await connection.client.listTools();
     for (const tool of tools) {
-      if (tool.name === 'diff_inventories') {
-        expect(Object.keys(tool.inputSchema.properties ?? {})).toEqual(['before', 'after', 'limit', 'cursor']);
-      } else if (tool.name === 'discover_runners') {
-        expect(Object.keys(tool.inputSchema.properties ?? {})).toEqual(['directory']);
-      } else if (tool.name === 'workspace_summary' || tool.name === 'diff_workspace_git') {
-        const items = (tool.inputSchema.properties?.frameworks as { items: { enum: string[] } }).items;
-        expect(items.enum, tool.name).toEqual(runners);
-      } else {
-        expect((tool.inputSchema.properties?.framework as { enum: string[] }).enum, tool.name).toEqual(runners);
-      }
+      expect((tool.inputSchema.properties?.framework as { enum: string[] }).enum, tool.name).toEqual(runners);
+      const items = (tool.inputSchema.properties?.frameworks as { items: { enum: string[] } }).items;
+      expect(items.enum, tool.name).toEqual(runners);
     }
     expect(runners.filter((runner) => !spans.includes(runner))).toEqual([]);
   });

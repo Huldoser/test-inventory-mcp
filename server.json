@@ -19,9 +19,9 @@
         {
           "type": "named",
           "name": "--root",
-          "description": "Absolute path to the local project to scan. Requires Node.js 22.12 or newer.",
+          "description": "Optional absolute path to the local project to scan; defaults to $CLAUDE_PROJECT_DIR or the current working directory. Requires Node.js 22.12 or newer.",
           "format": "filepath",
-          "isRequired": true
+          "isRequired": false
         }
       ]
     }

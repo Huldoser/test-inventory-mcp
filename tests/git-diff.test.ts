@@ -1,11 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import * as core from 'test-inventory';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Framework, InventoryDiff } from 'test-inventory';
-import { diffGit, diffWorkspaceGit } from '../src/git-diff.ts';
+import { diffWorkspaceGit } from '../src/git-diff.ts';
+import type { StampedTestChange } from '../src/server.ts';
 import { call, callError, connect } from './helpers.ts';
+
+vi.mock('test-inventory', { spy: true });
 
 const tempDirs: string[] = [];
 
@@ -32,19 +36,29 @@ function makeTempDir(prefix: string): string {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   while (tempDirs.length > 0) rmSync(tempDirs.pop() as string, { recursive: true, force: true });
 });
 
-interface DiffGitAnswer extends Omit<InventoryDiff, 'clones'> {
-  baseCommit: string;
+interface DiffTestsAnswer {
+  frameworks: Framework[];
+  baseCommit: string | null;
   headCommit: string | null;
+  includesWorkingTree: boolean;
+  beforeToolVersion: string;
+  afterToolVersion: string;
+  hashesComparable: boolean;
+  summary: InventoryDiff['summary'];
+  runners: { framework: Framework; summary: InventoryDiff['summary']; changeCount: number; warnings: string[] }[];
+  warnings: string[];
+  changes: StampedTestChange[];
   total: number;
   nextCursor: string | null;
   hint: string | null;
 }
 
-describe('diff_git, testPackages and assertionHelpers', () => {
-  it('compares a git ref against the working tree and another git ref, catching newly skipped, removed and weakened assertions', async () => {
+describe('diff_tests git mode, WORKTREE, dirty hints and symlink containment', { timeout: 15_000 }, () => {
+  it('compares baseRef against omitted headRef, WORKTREE and explicit headRef, and warns when uncommitted edits are excluded', async () => {
     const repo = makeTempDir('ti-mcp-git-');
     git(['init', '-b', 'main'], repo);
     mkdirSync(path.join(repo, 'tests'), { recursive: true });
@@ -57,7 +71,7 @@ test('cancels open order', () => { expect(status).toBe('cancelled'); });
 test('routes market order', () => { expect(route).toBe('primary'); });
 `,
     );
-    // Include a symlink to verify symlinks in commits are skipped cleanly.
+    // Include an in-root symlink to verify symlinks in commits are skipped cleanly.
     symlinkSync('package.json', path.join(repo, 'pkg-link.json'));
     git(['add', '-A'], repo);
     git(['commit', '-m', 'Initial tests'], repo);
@@ -74,32 +88,54 @@ test.skip('cancels open order', () => { expect(status).toBe('cancelled'); });
 
     const connection = await connect({ root: repo, framework: 'vitest', patterns: ['tests/**/*.test.ts'] });
     try {
-      const workingDiff = await call<DiffGitAnswer>(connection.client, 'diff_git', { baseRef: 'HEAD' });
+      const workingDiff = await call<DiffTestsAnswer>(connection.client, 'diff_tests', { baseRef: 'HEAD' });
       expect(workingDiff.baseCommit).toBe(baseSha);
       expect(workingDiff.headCommit).toBeNull();
+      expect(workingDiff.includesWorkingTree).toBe(true);
       expect(workingDiff.summary.assertionsWeakened).toBe(1);
       expect(workingDiff.summary.newlySkipped).toBe(1);
       expect(workingDiff.summary.removed).toBe(1);
       expect(workingDiff.total).toBe(3);
+      expect(workingDiff.changes.every((change) => change.framework === 'vitest')).toBe(true);
       expect(workingDiff.hint).toBeNull();
 
-      // Commit the head changes and compare two explicit refs.
+      // Passing headRef: "WORKTREE" explicitly behaves identically to omitting headRef.
+      const explicitWorktree = await call<DiffTestsAnswer>(connection.client, 'diff_tests', {
+        baseRef: 'HEAD',
+        headRef: 'WORKTREE',
+      });
+      expect(explicitWorktree).toEqual(workingDiff);
+
+      // Passing headRef: "HEAD" while uncommitted changes exist sets includesWorkingTree: false and warns in hint.
+      const dirtyHeadOnly = await call<DiffTestsAnswer>(connection.client, 'diff_tests', {
+        baseRef: 'HEAD',
+        headRef: 'HEAD',
+      });
+      expect(dirtyHeadOnly.includesWorkingTree).toBe(false);
+      expect(dirtyHeadOnly.headCommit).toBe(baseSha);
+      expect(dirtyHeadOnly.total).toBe(0);
+      expect(dirtyHeadOnly.hint).toContain('Uncommitted changes exist in the working tree');
+      expect(dirtyHeadOnly.hint).toContain('WORKTREE');
+
+      // Commit the head changes and compare two explicit refs on a clean working tree.
       git(['add', '-A'], repo);
       git(['commit', '-m', 'Weaken and skip tests'], repo);
       const headSha = git(['rev-parse', 'HEAD'], repo);
 
-      const refDiff = await call<DiffGitAnswer>(connection.client, 'diff_git', {
+      const refDiff = await call<DiffTestsAnswer>(connection.client, 'diff_tests', {
         baseRef: baseSha,
         headRef: headSha,
         limit: 1,
       });
       expect(refDiff.baseCommit).toBe(baseSha);
       expect(refDiff.headCommit).toBe(headSha);
+      expect(refDiff.includesWorkingTree).toBe(false);
       expect(refDiff.changes).toHaveLength(1);
       expect(refDiff.nextCursor).not.toBeNull();
+      expect(refDiff.hint).not.toContain('Uncommitted changes');
 
       // Zero changes returns empty page and hint.
-      const unchanged = await call<DiffGitAnswer>(connection.client, 'diff_git', { baseRef: 'HEAD' });
+      const unchanged = await call<DiffTestsAnswer>(connection.client, 'diff_tests', { baseRef: 'HEAD' });
       expect(unchanged.total).toBe(0);
       expect(unchanged.hint).toContain('No test changes');
     } finally {
@@ -107,7 +143,60 @@ test.skip('cancels open order', () => { expect(status).toBe('cancelled'); });
     }
   });
 
-  it('supports subdirectory server roots, empty trees, testPackages and error handling', async () => {
+  it('rejects working-tree git diffs when an unchanged test or config reaches outside the project root via symlink', async () => {
+    const work = makeTempDir('ti-mcp-symlink-gap-');
+    const outside = path.join(work, 'outside-vault');
+    const repo = path.join(work, 'trading-desk');
+    mkdirSync(outside, { recursive: true });
+    mkdirSync(path.join(repo, 'tests'), { recursive: true });
+    mkdirSync(path.join(repo, 'support'), { recursive: true });
+
+    // Outside helper with identical exported symbol so the unchanged test produces zero diff changes.
+    writeFileSync(path.join(outside, 'margin-rates.ts'), 'export const maintenanceMargin = () => 0.25;\n');
+
+    git(['init', '-b', 'main'], repo);
+    writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ devDependencies: { vitest: '3.0.0' } }));
+    writeFileSync(
+      path.join(repo, 'vitest.config.ts'),
+      "export default { test: { include: ['tests/**/*.test.ts'] } };\n",
+    );
+    writeFileSync(path.join(repo, 'support/margin-rates.ts'), 'export const maintenanceMargin = () => 0.25;\n');
+    writeFileSync(
+      path.join(repo, 'tests/unchanged-margin.test.ts'),
+      `import { expect, test } from 'vitest';
+import { maintenanceMargin } from '../support/margin-rates.ts';
+test('enforces maintenance margin ratio', () => { expect(maintenanceMargin()).toBe(0.25); });
+`,
+    );
+    writeFileSync(
+      path.join(repo, 'tests/changed-orders.test.ts'),
+      `import { expect, test } from 'vitest';
+test('fills limit order at venue midpoint', () => { expect(100.5).toBe(100.5); });
+`,
+    );
+    git(['add', '-A'], repo);
+    git(['commit', '-m', 'Initial margin and order tests'], repo);
+
+    // Replace support/margin-rates.ts (imported ONLY by unchanged-margin.test.ts) with an out-of-root symlink!
+    unlinkSync(path.join(repo, 'support/margin-rates.ts'));
+    symlinkSync(path.join(outside, 'margin-rates.ts'), path.join(repo, 'support/margin-rates.ts'), 'file');
+
+    const connection = await connect({ root: repo, framework: null, patterns: [] });
+    try {
+      const omittedMsg = await callError(connection.client, 'diff_tests', { baseRef: 'HEAD' });
+      expect(omittedMsg).toContain('outside the project');
+
+      const worktreeMsg = await callError(connection.client, 'diff_tests', {
+        baseRef: 'HEAD',
+        headRef: 'WORKTREE',
+      });
+      expect(worktreeMsg).toContain('outside the project');
+    } finally {
+      await connection.close();
+    }
+  });
+
+  it('supports subdirectory server roots, empty trees, testPackages, assertionHelpers and error handling', async () => {
     const repo = makeTempDir('ti-mcp-sub-');
     git(['init', '-b', 'main'], repo);
     mkdirSync(path.join(repo, 'packages/web/tests'), { recursive: true });
@@ -129,7 +218,7 @@ test('confirms order fill', async ({ ordersPage }) => { assertOrderFilled(order)
     const subRoot = path.join(repo, 'packages/web');
     const connection = await connect({ root: subRoot, framework: 'playwright', patterns: ['tests/**/*.spec.ts'] });
     try {
-      const diff = await call<DiffGitAnswer>(connection.client, 'diff_git', {
+      const diff = await call<DiffTestsAnswer>(connection.client, 'diff_tests', {
         baseRef: emptySha,
         testPackages: ['@nuxt/test-utils/playwright'],
         assertionHelpers: ['assertOrderFilled', '*.expectFilled'],
@@ -153,34 +242,45 @@ test('confirms order fill', async ({ ordersPage }) => { assertOrderFilled(order)
       );
       expect(found.tests).toEqual([expect.objectContaining({ assertionCount: 2, hasAssertionCall: true })]);
 
-      const badRef = await callError(connection.client, 'diff_git', { baseRef: '--upload-pack=bad' });
+      const badRef = await callError(connection.client, 'diff_tests', { baseRef: '--upload-pack=bad' });
       expect(badRef).toContain('`baseRef` must be a git branch, tag or commit SHA.');
 
-      const missingRef = await callError(connection.client, 'diff_git', { baseRef: 'refs/heads/does-not-exist' });
+      const missingRef = await callError(connection.client, 'diff_tests', { baseRef: 'refs/heads/does-not-exist' });
       expect(missingRef).toContain('Could not resolve git ref');
     } finally {
       await connection.close();
     }
 
-    // Non-git directory gives a clear error.
+    // Non-git directory gives a clear error pointing to before and after on diff_tests.
     const nonGit = makeTempDir('ti-mcp-nogit-');
     const nonGitConn = await connect({ root: nonGit, framework: 'vitest', patterns: ['**/*.test.ts'] });
     try {
-      const message = await callError(nonGitConn.client, 'diff_git', { baseRef: 'HEAD' });
+      const message = await callError(nonGitConn.client, 'diff_tests', { baseRef: 'HEAD' });
       expect(message).toContain('not inside a git repository');
+      expect(message).toContain('diff_tests');
     } finally {
       await nonGitConn.close();
     }
 
-    // Aborted signal propagates immediately.
+    // Aborted signal propagates immediately (both before start and during coreDiffWorkspaceGit).
     const controller = new AbortController();
     controller.abort(new Error('cancelled by client'));
     await expect(
-      diffGit({ root: repo, framework: 'vitest', patterns: [] }, 'HEAD', undefined, {}, controller.signal),
+      diffWorkspaceGit({ root: repo, framework: 'vitest', patterns: [] }, 'HEAD', undefined, {}, controller.signal),
     ).rejects.toThrow('cancelled by client');
+
+    const midController = new AbortController();
+    const midReason = new Error('cancelled during core git diff');
+    vi.spyOn(core, 'diffWorkspaceGit').mockImplementationOnce(() => {
+      midController.abort(midReason);
+      return Promise.reject(midReason);
+    });
+    await expect(
+      diffWorkspaceGit({ root: repo, framework: 'vitest', patterns: [] }, 'HEAD', undefined, {}, midController.signal),
+    ).rejects.toBe(midReason);
   });
 
-  it('diffs multi-runner workspaces via diff_workspace_git against working tree, headRef, empty repos and errors', async () => {
+  it('diffs multi-runner workspaces via diff_tests across Playwright and Vitest, and handles empty git repos', async () => {
     const repo = makeTempDir('ti-mcp-ws-git-');
     git(['init', '-b', 'main'], repo);
     mkdirSync(path.join(repo, 'tests'), { recursive: true });
@@ -215,24 +315,12 @@ test('confirms order fill', async ({ ordersPage }) => { assertOrderFilled(order)
       "import { expect, test } from '@playwright/test';\ntest('submits order ticket', async ({ page }) => { await expect(page).toHaveTitle('Orders'); });\ntest('cancels order ticket', async ({ page }) => { await expect(page).toHaveTitle('Orders'); });\n",
     );
 
-    interface WorkspaceDiffGitAnswer {
-      schemaVersion: 1;
-      frameworks: Framework[];
-      baseCommit: string;
-      headCommit: string | null;
-      summary: InventoryDiff['summary'];
-      runners: { framework: Framework; summary: InventoryDiff['summary']; changeCount: number; warnings: string[] }[];
-      changes: { framework: Framework; change: InventoryDiff['changes'][number] }[];
-      total: number;
-      nextCursor: string | null;
-      hint: string | null;
-    }
-
     const connection = await connect({ root: repo, framework: null, patterns: [] });
     try {
-      const working = await call<WorkspaceDiffGitAnswer>(connection.client, 'diff_workspace_git', { baseRef: 'HEAD' });
+      const working = await call<DiffTestsAnswer>(connection.client, 'diff_tests', { baseRef: 'HEAD' });
       expect(working.baseCommit).toBe(baseSha);
       expect(working.headCommit).toBeNull();
+      expect(working.includesWorkingTree).toBe(true);
       expect(working.frameworks).toEqual(['playwright', 'vitest']);
       expect(working.summary.added).toBe(1);
       expect(working.summary.removed).toBe(1);
@@ -242,28 +330,6 @@ test('confirms order fill', async ({ ordersPage }) => { assertOrderFilled(order)
         ['vitest', 2],
       ]);
       expect(working.total).toBe(4);
-
-      git(['add', '-A'], repo);
-      git(['commit', '-m', 'Head multi-runner suite'], repo);
-      const headSha = git(['rev-parse', 'HEAD'], repo);
-
-      const committed = await call<WorkspaceDiffGitAnswer>(connection.client, 'diff_workspace_git', {
-        baseRef: baseSha,
-        headRef: headSha,
-        limit: 1,
-      });
-      expect(committed.headCommit).toBe(headSha);
-      expect(committed.changes).toHaveLength(1);
-      expect(committed.nextCursor).not.toBeNull();
-
-      const unchanged = await call<WorkspaceDiffGitAnswer>(connection.client, 'diff_workspace_git', {
-        baseRef: 'HEAD',
-      });
-      expect(unchanged.total).toBe(0);
-      expect(unchanged.hint).toContain('No test changes');
-
-      const badRef = await callError(connection.client, 'diff_workspace_git', { baseRef: '--bad-ref' });
-      expect(badRef).toContain('`baseRef` must be a git branch, tag or commit SHA.');
     } finally {
       await connection.close();
     }
@@ -276,18 +342,11 @@ test('confirms order fill', async ({ ordersPage }) => { assertOrderFilled(order)
     git(['commit', '-m', 'Init'], emptyRepo);
     const emptyConn = await connect({ root: emptyRepo, framework: null, patterns: [] });
     try {
-      const empty = await call<WorkspaceDiffGitAnswer>(emptyConn.client, 'diff_workspace_git', { baseRef: 'HEAD' });
+      const empty = await call<DiffTestsAnswer>(emptyConn.client, 'diff_tests', { baseRef: 'HEAD' });
       expect(empty.frameworks).toEqual([]);
       expect(empty.hint).toContain('No supported test runner');
     } finally {
       await emptyConn.close();
     }
-
-    // Aborted signal propagates immediately.
-    const controller = new AbortController();
-    controller.abort(new Error('cancelled workspace diff'));
-    await expect(
-      diffWorkspaceGit({ root: repo, framework: null, patterns: [] }, 'HEAD', undefined, {}, controller.signal),
-    ).rejects.toThrow('cancelled workspace diff');
   });
 });
