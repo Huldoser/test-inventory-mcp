@@ -84,6 +84,8 @@ export const CHANGE_RECORD_FIELDS = [
   'assertionCount',
   'weakAssertionCount',
   'vacuousAssertionCount',
+  'unawaitedAssertionCount',
+  'ineffectiveAssertionCount',
 ] as const;
 
 const definitions: Record<string, JsonSchema> = {
