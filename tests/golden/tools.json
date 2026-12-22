@@ -636,6 +636,8 @@
               "weakAssertionCount",
               "vacuousAssertionCount",
               "unawaitedAssertionCount",
+              "ineffectiveAssertionCount",
+              "specificAssertions",
               "expectCount",
               "expectedAssertions",
               "expectsAssertions",
@@ -1337,6 +1339,9 @@
             "id": {
               "type": "string"
             },
+            "ineffectiveAssertionCount": {
+              "type": "integer"
+            },
             "isActive": {
               "type": "boolean"
             },
@@ -1495,6 +1500,12 @@
                 "null"
               ]
             },
+            "specificAssertions": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "state": {
               "$ref": "#/definitions/TestState"
             },
@@ -1648,6 +1659,8 @@
             "weakAssertionCount",
             "vacuousAssertionCount",
             "unawaitedAssertionCount",
+            "ineffectiveAssertionCount",
+            "specificAssertions",
             "expectCount",
             "expectedAssertions",
             "expectsAssertions",
@@ -2086,7 +2099,7 @@
       "readOnlyHint": true,
       "title": "Diff tests"
     },
-    "description": "Compares tests across git revisions (`baseRef`, optional `headRef`) or two saved JSON scans (`before`, `after` — single-runner or workspace) without running tests. Omitting `headRef` or passing \"WORKTREE\" compares `baseRef` against the live uncommitted working tree (`includesWorkingTree: true`). Catches added, removed, renamed, moved, `newlySkipped` and `assertionsWeakened` tests across runners.",
+    "description": "Compares tests across git revisions (`baseRef`, optional `headRef`) or two saved JSON scans (`before`, `after` — single-runner or workspace) without running tests. Omitting `headRef` or passing \"WORKTREE\" compares `baseRef` against the live uncommitted working tree (`includesWorkingTree: true`). Catches added, removed, renamed, moved, `newlySkipped` and `assertionsWeakened` tests across runners. `assertionsWeakened` means the test checks less than before; merging assertions or moving them to another test is not reported.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -2245,6 +2258,9 @@
             "id": {
               "type": "string"
             },
+            "ineffectiveAssertionCount": {
+              "type": "integer"
+            },
             "lineStart": {
               "type": "integer"
             },
@@ -2266,6 +2282,9 @@
               },
               "type": "array"
             },
+            "unawaitedAssertionCount": {
+              "type": "integer"
+            },
             "vacuousAssertionCount": {
               "type": "integer"
             },
@@ -2286,7 +2305,9 @@
             "dependencyHash",
             "assertionCount",
             "weakAssertionCount",
-            "vacuousAssertionCount"
+            "vacuousAssertionCount",
+            "unawaitedAssertionCount",
+            "ineffectiveAssertionCount"
           ],
           "type": "object"
         },

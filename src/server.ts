@@ -41,7 +41,8 @@ export const INSTRUCTIONS =
   'test-inventory statically reads Playwright, Vitest, Jest, Mocha, Jasmine, Cypress, WebdriverIO, node:test and Bun ' +
   'test files and configs from source code without executing anything: test state (active, skip, fixme, todo, ' +
   'expectedToFail, notLoaded), skip reasons and conditions, tags, annotations, locations, projects, hooks, timeouts, ' +
-  'retries, fixtures, assertion counts (including weak, vacuous and unawaited assertions), fixed waits, steps, and ' +
+  'retries, fixtures, assertion counts (including weak, vacuous, unawaited and ineffective assertions, which can never ' +
+  'fail the test), the specific assertions each test reaches, fixed waits, steps, and ' +
   'imported dependencies (with dependencyHash and dependencyGlobs). ' +
   'All six tools are workspace-first by default: when `--framework` was not pinned on startup and `framework`/`frameworks` ' +
   'is omitted, each call discovers every runner in `directory` and reconciles overlapping files automatically. ' +
@@ -616,7 +617,8 @@ export function createServer(config: ServerConfig): McpServer {
         'Compares tests across git revisions (`baseRef`, optional `headRef`) or two saved JSON scans (`before`, `after` ' +
         '— single-runner or workspace) without running tests. Omitting `headRef` or passing "WORKTREE" compares ' +
         '`baseRef` against the live uncommitted working tree (`includesWorkingTree: true`). Catches added, removed, ' +
-        'renamed, moved, `newlySkipped` and `assertionsWeakened` tests across runners.',
+        'renamed, moved, `newlySkipped` and `assertionsWeakened` tests across runners. `assertionsWeakened` means the ' +
+        'test checks less than before; merging assertions or moving them to another test is not reported.',
       inputSchema: z.strictObject({
         baseRef: z.string().min(1).optional().describe('Base git ref (branch, tag or commit SHA).'),
         headRef: z
