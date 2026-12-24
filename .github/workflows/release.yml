@@ -37,7 +37,7 @@ jobs:
       # Install scripts of dependencies never run in this workflow; none of them needs one.
       - run: npm ci --ignore-scripts
       - id: select
-        uses: changesets/action/select-mode@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        uses: changesets/action/select-mode@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
 
   pack:
     name: Build, test and pack
@@ -62,7 +62,7 @@ jobs:
       - run: npm test
       - run: npm run test:pack
       - id: pack
-        uses: changesets/action/pack@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        uses: changesets/action/pack@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
           publish-plan-artifact-id: ${{ needs.select.outputs.publish-plan-artifact-id }}
 
@@ -93,7 +93,7 @@ jobs:
       # The tarball from the pack job is published as it is, with a short-lived token npm issues for this run through
       # trusted publishing; no npm token is stored anywhere. The tag and the release are created through the API.
       - id: publish
-        uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        uses: changesets/action/publish@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
           pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
 
