@@ -4,9 +4,6 @@ on:
   pull_request:
   push:
     branches: [main]
-  # Weekly, so full cross-platform and architecture checks run even without pushes to main.
-  schedule:
-    - cron: '17 6 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -18,7 +15,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Pull requests run a trimmed cross-platform matrix (one macOS leg); pushes to main, weekly schedules and
+  # Pull requests run a trimmed cross-platform matrix (one macOS leg); pushes to main and
   # manual runs execute the full OS, Node.js and architecture matrix.
   plan:
     name: Select matrix
