@@ -35,7 +35,8 @@ tests of a project from their source code, without running them.
                                bun; without it, the runner the project uses; a tool call can pass another
   <glob...>                    test files to scan, relative to the root; without them, those the configs
                                run; a tool call can pass others
-  --root <dir>                 the project; defaults to $CLAUDE_PROJECT_DIR, then the current folder
+  --root <dir>                 the project; defaults to $CLAUDE_PROJECT_DIR, then the folder open in the
+                               client, then the current folder
   -h, --help                   show this help
   -v, --version                show the version
 
@@ -75,6 +76,7 @@ export function parseCommandLine(args: string[], env: NodeJS.ProcessEnv, cwd: st
       `--framework must be ${FRAMEWORKS.slice(0, -1).join(', ')} or ${FRAMEWORKS.at(-1)}; got "${framework}".`,
     );
   }
+  const explicitRoot = values.root !== undefined || env.CLAUDE_PROJECT_DIR !== undefined;
   const given = values.root ?? env.CLAUDE_PROJECT_DIR ?? cwd;
   let root: string;
   try {
@@ -85,5 +87,5 @@ export function parseCommandLine(args: string[], env: NodeJS.ProcessEnv, cwd: st
     return usageError(`the project folder "${given}" does not exist.`);
   }
   if (!statSync(root).isDirectory()) return usageError(`the project folder "${given}" is a file.`);
-  return { config: { root, framework, patterns: positionals } };
+  return { config: { root, framework, patterns: positionals, explicitRoot } };
 }

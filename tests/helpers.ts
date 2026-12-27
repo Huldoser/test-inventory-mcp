@@ -23,14 +23,30 @@ export interface Connection {
   close: () => Promise<void>;
 }
 
+/** The folders a client has open, as URIs, and whether it says when they change. */
+export interface Roots {
+  listChanged?: boolean;
+  list: () => string[] | Promise<string[]>;
+}
+
 /**
  * A client connected to a new server in-process: over the HTTP handler for the 2026-07-28 revision, which the
  * in-memory pair doesn't serve, and over the in-memory pair for the 2025 handshake.
  */
-export async function connect(config: ServerConfig, era: Era = '2026-07-28'): Promise<Connection> {
+export async function connect(config: ServerConfig, era: Era = '2026-07-28', roots?: Roots): Promise<Connection> {
+  const capabilities = roots === undefined ? {} : { roots: { listChanged: roots.listChanged } };
+  const offerRoots = (client: Client) => {
+    if (roots !== undefined) {
+      client.setRequestHandler('roots/list', async () => ({ roots: (await roots.list()).map((uri) => ({ uri })) }));
+    }
+  };
   if (era === '2026-07-28') {
     const handler = createMcpHandler(() => createServer(config));
-    const client = new Client({ name: 'tests', version: '1.0.0' }, { versionNegotiation: { mode: { pin: era } } });
+    const client = new Client(
+      { name: 'tests', version: '1.0.0' },
+      { capabilities, versionNegotiation: { mode: { pin: era } } },
+    );
+    offerRoots(client);
     await client.connect(
       new StreamableHTTPClientTransport(new URL('http://test.local/mcp'), {
         fetch: (url, init) => handler.fetch(new Request(url, init)),
@@ -46,7 +62,8 @@ export async function connect(config: ServerConfig, era: Era = '2026-07-28'): Pr
   }
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const server = createServer(config);
-  const client = new Client({ name: 'tests', version: '1.0.0' });
+  const client = new Client({ name: 'tests', version: '1.0.0' }, { capabilities });
+  offerRoots(client);
   await server.connect(serverTransport);
   await client.connect(clientTransport);
   return {

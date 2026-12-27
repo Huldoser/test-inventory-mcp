@@ -22,6 +22,7 @@ Notes for coding agents working in this repository. People should read CONTRIBUT
 - `src/project.ts` and `src/git-diff.ts`: workspace, audit and git-diff execution, package-manager lockfile detection,
   plus the boundary checks that keep `directory`, `patterns`, test files, uncollected files, configs and dependencies
   inside the project.
+- `src/client-root.ts`: the project when the start command names none, from the client's `roots/list`.
 - `src/cache.ts`: in-memory LRU caches, and the fingerprints of the files on disk that every call checks before an
   answer is reused. A file a scan reads and the fingerprint misses means stale answers for minutes.
 - `src/saved-inventory.ts`: bounded, root-contained reader and cached comparer for saved single-runner and workspace

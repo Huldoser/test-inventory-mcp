@@ -10,4 +10,6 @@ Commands from `get_run_commands` and `test_summary` now start with the package m
 
 `diff_tests` compares with the staged files when `staged` is true, and returns `findings`, the changes that can hide a failure, with their number in `findingsTotal`. The `before` and `after` of a change now have only the keys a review needs instead of the full test record, so a page holds many more changes; `get_tests` returns the full record. When only guardrails changed, `hint` says so.
 
+Without `--root` or `CLAUDE_PROJECT_DIR`, the server scans the folder open in the client, when the client lists its roots.
+
 Scans and diffs are reused for up to five minutes instead of ten seconds. Each call still checks the files first, now also those git ignores and the installed runner versions, so an edit shows in the next answer.

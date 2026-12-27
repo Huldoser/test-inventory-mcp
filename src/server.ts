@@ -1,4 +1,10 @@
-import { fromJsonSchema, McpServer, type CallToolResult, type ServerContext } from '@modelcontextprotocol/server';
+import {
+  fromJsonSchema,
+  McpServer,
+  type CallToolResult,
+  type InputRequiredResult,
+  type ServerContext,
+} from '@modelcontextprotocol/server';
 import {
   diffFindings,
   filterInventory,
@@ -23,6 +29,7 @@ import {
   type WorkspaceInventory,
 } from 'test-inventory';
 import * as z from 'zod/v4';
+import { clientRootOf } from './client-root.ts';
 import { FRAMEWORKS, serverVersion } from './command-line.ts';
 import { diffWorkspaceGit } from './git-diff.ts';
 import { DEFAULT_LIMIT, MAX_CHARACTERS, MAX_LIMIT, paginate } from './page.ts';
@@ -361,13 +368,16 @@ export function createServer(config: ServerConfig): McpServer {
     },
   );
 
-  /** Runs a tool in the project the server was started with. */
+  const clientRoot = config.explicitRoot === false ? clientRootOf(server) : null;
+
+  /** Runs a tool in the project the start command named or, without one, in the folder the client has open. */
   async function answer(
-    { mcpReq: { signal } }: ServerContext,
+    ctx: ServerContext,
     work: (config: ServerConfig) => Promise<object>,
-  ): Promise<CallToolResult> {
-    signal.throwIfAborted();
-    return formatAnswer(() => work(config));
+  ): Promise<CallToolResult | InputRequiredResult> {
+    const root = clientRoot === null ? null : await clientRoot(ctx);
+    if (root !== null && typeof root !== 'string') return root;
+    return formatAnswer(() => work(root === null ? config : { ...config, root }));
   }
 
   server.registerTool(

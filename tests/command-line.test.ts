@@ -17,38 +17,38 @@ const usage = (message: string) => ({
 describe('parseCommandLine', () => {
   it('serves the globs and framework it is given, from the current folder', () => {
     expect(parseCommandLine(['tests/**/*.spec.ts', '--framework', 'playwright'], {}, tradingWeb)).toEqual({
-      config: { root: tradingWeb, framework: 'playwright', patterns: ['tests/**/*.spec.ts'] },
+      config: { root: tradingWeb, framework: 'playwright', patterns: ['tests/**/*.spec.ts'], explicitRoot: false },
     });
   });
 
   it('serves a framework without globs, for the configs to choose the test files', () => {
     expect(parseCommandLine(['--framework', 'playwright'], {}, tradingWeb)).toEqual({
-      config: { root: tradingWeb, framework: 'playwright', patterns: [] },
+      config: { root: tradingWeb, framework: 'playwright', patterns: [], explicitRoot: false },
     });
   });
 
   it('serves Jest, and globs without a framework, for the runner the project uses', () => {
     const settlementService = path.join(fixtures, 'settlement-service');
     expect(parseCommandLine(['--framework', 'jest'], {}, settlementService)).toEqual({
-      config: { root: settlementService, framework: 'jest', patterns: [] },
+      config: { root: settlementService, framework: 'jest', patterns: [], explicitRoot: false },
     });
     expect(parseCommandLine(['src/**/*.test.js'], {}, settlementService)).toEqual({
-      config: { root: settlementService, framework: null, patterns: ['src/**/*.test.js'] },
+      config: { root: settlementService, framework: null, patterns: ['src/**/*.test.js'], explicitRoot: false },
     });
   });
 
   it('serves without test files, for tool calls to name them', () => {
     expect(parseCommandLine([], {}, tradingWeb)).toEqual({
-      config: { root: tradingWeb, framework: null, patterns: [] },
+      config: { root: tradingWeb, framework: null, patterns: [], explicitRoot: false },
     });
   });
 
   it('takes the project from --root, then CLAUDE_PROJECT_DIR, then the current folder', () => {
     const env = { CLAUDE_PROJECT_DIR: tradingWeb };
     expect(parseCommandLine(['--root', 'order-service'], env, fixtures)).toMatchObject({
-      config: { root: path.join(fixtures, 'order-service') },
+      config: { root: path.join(fixtures, 'order-service'), explicitRoot: true },
     });
-    expect(parseCommandLine([], env, fixtures)).toMatchObject({ config: { root: tradingWeb } });
+    expect(parseCommandLine([], env, fixtures)).toMatchObject({ config: { root: tradingWeb, explicitRoot: true } });
   });
 
   it('prints the help and the version', () => {

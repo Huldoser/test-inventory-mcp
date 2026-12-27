@@ -104,8 +104,8 @@ It starts with `io.github.Huldoser/`, spelled as GitHub spells the account, sinc
 
 `server.json` describes the npm package for the official MCP Registry. The publication script takes the version from
 `package.json`, so future releases use their exact npm version without changing the template. Registry installs accept
-an optional `--root` argument for the absolute path to the local project (defaulting to `$CLAUDE_PROJECT_DIR` or the
-current working directory); Node.js 22.12 or newer must be installed.
+an optional `--root` argument for the absolute path to the local project (defaulting to `$CLAUDE_PROJECT_DIR`,
+the folder open in the client or the current working directory); Node.js 22.12 or newer must be installed.
 
 Run `node scripts/publish-mcp.ts` to validate the metadata and verify the matching published npm package. Both this
 validation command and publication retry npm HTTP 404 responses for the exact version: up to 12 checks with 15-second

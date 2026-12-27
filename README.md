@@ -45,7 +45,7 @@ claude mcp add --scope project test-inventory -- npx -y test-inventory-mcp@lates
 
 In a repository with several runners (for example Vitest and Playwright), no extra flags are needed: the tools scan every detected runner together, or an agent can pass `framework` (one runner) or `frameworks` (a list of runners) per call, or you can pin `--framework <name>` on startup. Pass globs on startup to override config file selection, or let the agent pass `patterns`.
 
-The scanned project defaults to `--root`, then Claude Code's `CLAUDE_PROJECT_DIR`, then the folder the client starts the server in.
+The scanned project defaults to `--root`, then Claude Code's `CLAUDE_PROJECT_DIR`, then the first local folder the client lists as an MCP root (`roots/list`), since desktop IDEs often start servers in `/` or the home folder, and otherwise the folder the client starts the server in. A root on another host or a whole drive is skipped. With `--root` or `CLAUDE_PROJECT_DIR`, the client is never asked.
 
 ### Verify and try it
 
@@ -82,7 +82,7 @@ test-inventory-mcp [--framework <name>] [<glob...>] [--root <dir>]
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--framework <name>` | `playwright`, `vitest`, `jest`, `mocha`, `jasmine`, `cypress`, `webdriverio`, `node` or `bun`. Without it, every runner detected in the project. A tool call can override. |
 | `<glob...>`          | The test files, relative to the project, in place of those the configs run. A tool call can pass others.                                                                   |
-| `--root <dir>`       | The project. Tool calls can scan folders inside it, never outside.                                                                                                         |
+| `--root <dir>`       | The project; defaults to `$CLAUDE_PROJECT_DIR`, the folder open in the client, then the current folder. Tool calls can scan folders inside it, never outside.              |
 | `-h`, `--help`       | Print the help.                                                                                                                                                            |
 | `-v`, `--version`    | Print the version.                                                                                                                                                         |
 
@@ -133,16 +133,16 @@ In both modes, `diff_tests` returns `frameworks`, `baseCommit`, `headCommit`, `i
 
 ## Troubleshooting
 
-| Symptom                                         | Next step                                                                                                                                                                                                                   |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The server is disconnected or tools are missing | Open the client's server logs. Check that the client can find Node.js 22.12 or newer and `npx`, then restart the server through the client. A client launched by a desktop app may use a different PATH from your terminal. |
-| No files or tests were found                    | Check `--root`, `directory`, `framework` / `frameworks` and the config's selected files. Try explicit `patterns`, such as `["tests/**/*.spec.ts"]`. Call `scan_diagnostics` for details.                                    |
-| Narrowing a multi-runner repository             | All tools scan every detected runner by default; pass `framework` (one runner), `frameworks` (a subset) or `directory` (one package) when you want to focus on part of a monorepo.                                          |
-| The answer has `scanErrors`                     | Call `scan_diagnostics` and resolve the errors before treating the inventory as complete.                                                                                                                                   |
-| A path is refused                               | Keep the scanned files, configs and dependencies inside the configured project. For an intended shared dependency, start the server at the shared parent and use `directory` to select a package.                           |
-| A cursor is refused                             | Start the query again without `cursor`; keep filters, directory and case expansion unchanged when requesting later pages. Files may have changed between calls.                                                             |
-| `get_tests` cannot find an id                   | Obtain current ids from `find_tests`. Keep its `directory`, `framework` / `frameworks`, `patterns` and `expandCases` settings.                                                                                              |
-| A saved scan is refused                         | Pass both `before` and `after` (never mixed with `baseRef` or `staged`), using complete single-runner or workspace JSON inventories (not JSON Lines or `--fields` output) inside the project and below 128 MiB.             |
+| Symptom                                         | Next step                                                                                                                                                                                                                                       |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The server is disconnected or tools are missing | Open the client's server logs. Check that the client can find Node.js 22.12 or newer and `npx`, then restart the server through the client. A client launched by a desktop app may use a different PATH from your terminal.                     |
+| No files or tests were found                    | Check `--root` (without it, the folder open in the client is scanned), `directory`, `framework` / `frameworks` and the config's selected files. Try explicit `patterns`, such as `["tests/**/*.spec.ts"]`. Call `scan_diagnostics` for details. |
+| Narrowing a multi-runner repository             | All tools scan every detected runner by default; pass `framework` (one runner), `frameworks` (a subset) or `directory` (one package) when you want to focus on part of a monorepo.                                                              |
+| The answer has `scanErrors`                     | Call `scan_diagnostics` and resolve the errors before treating the inventory as complete.                                                                                                                                                       |
+| A path is refused                               | Keep the scanned files, configs and dependencies inside the configured project. For an intended shared dependency, start the server at the shared parent and use `directory` to select a package.                                               |
+| A cursor is refused                             | Start the query again without `cursor`; keep filters, directory and case expansion unchanged when requesting later pages. Files may have changed between calls.                                                                                 |
+| `get_tests` cannot find an id                   | Obtain current ids from `find_tests`. Keep its `directory`, `framework` / `frameworks`, `patterns` and `expandCases` settings.                                                                                                                  |
+| A saved scan is refused                         | Pass both `before` and `after` (never mixed with `baseRef` or `staged`), using complete single-runner or workspace JSON inventories (not JSON Lines or `--fields` output) inside the project and below 128 MiB.                                 |
 
 For incorrect source analysis, use the core's [troubleshooting guide](https://huldoser.github.io/test-inventory/guide/troubleshooting). For a server bug, include the server version, client, tool arguments, expected answer and a minimal reproduction. Remove private project data before sharing it.
 
