@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { detectPackageManager } from '../src/project.ts';
 import type { StampedRunCommand } from '../src/server.ts';
 import { call, callError, connect, unconfigured, type Connection } from './helpers.ts';
 
@@ -121,5 +122,105 @@ it('pages distinct runner configs when the same change affects both packages', a
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('detects packageManager from lockfiles up to project root, formats explicit package managers, and filters by quality and strictRelated', async () => {
+  const work = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'test-inventory-pm-')));
+  try {
+    // Parent folder outside projectRoot has yarn.lock, which detectPackageManager must NEVER cross into!
+    writeFileSync(path.join(work, 'yarn.lock'), '# outside lockfile\n');
+    const root = path.join(work, 'desk-monorepo');
+    const pkgDir = path.join(root, 'packages/execution');
+    mkdirSync(path.join(pkgDir, 'tests'), { recursive: true });
+    mkdirSync(path.join(pkgDir, 'src'), { recursive: true });
+    writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ devDependencies: { vitest: '3.0.0' } }));
+    writeFileSync(
+      path.join(pkgDir, 'vitest.config.ts'),
+      'export default { test: { include: ["tests/**/*.test.ts"] } };',
+    );
+    writeFileSync(path.join(pkgDir, 'src/router.ts'), 'export const routeOrder = () => "NYSE";\n');
+    writeFileSync(
+      path.join(pkgDir, 'tests/router.test.ts'),
+      `import { expect, test } from 'vitest';
+import { routeOrder } from '../src/router.ts';
+test('routes limit order to NYSE', () => { expect(routeOrder()).toBe('NYSE'); });
+test('always passes vacuousvenue check', () => { expect(1).toBe(1); });
+`,
+    );
+    // Unfollowed dynamic import test in another file to test strictRelated on get_run_commands and test_summary.
+    writeFileSync(
+      path.join(pkgDir, 'tests/dynamic-feed.test.ts'),
+      `import { expect, test } from 'vitest';
+const modPath = process.env.FEED_MODULE ?? '../src/feed.ts';
+test('loads dynamic quote feed adapter', async () => {
+  const feed = await import(modPath);
+  expect(feed).toBeDefined();
+});
+`,
+    );
+
+    // Without lockfiles inside root, auto falls back to npm (ignoring work/yarn.lock above root).
+    expect(detectPackageManager(root, pkgDir)).toBe('npm');
+
+    // Monorepo root pnpm-lock.yaml is found when scanning packages/execution.
+    writeFileSync(path.join(root, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n');
+    expect(detectPackageManager(root, pkgDir)).toBe('pnpm');
+
+    // Package-local lockfiles take precedence while walking up.
+    writeFileSync(path.join(pkgDir, 'bun.lock'), '{}');
+    expect(detectPackageManager(root, pkgDir)).toBe('bun');
+    unlinkSync(path.join(pkgDir, 'bun.lock'));
+    writeFileSync(path.join(pkgDir, 'yarn.lock'), '# yarn\n');
+    expect(detectPackageManager(root, pkgDir)).toBe('yarn');
+    unlinkSync(path.join(pkgDir, 'yarn.lock'));
+
+    const session = await connect({ root, framework: null, patterns: [] });
+    try {
+      // Auto-detects pnpm from root/pnpm-lock.yaml when scanning directory: "packages/execution".
+      const autoCmds = await call<Page>(session.client, 'get_run_commands', {
+        directory: 'packages/execution',
+        vacuous: true,
+      });
+      expect(autoCmds.commands).toHaveLength(1);
+      expect(autoCmds.commands[0]?.files).toEqual(['tests/router.test.ts']);
+      expect(autoCmds.commands[0]?.command).toMatch(/^pnpm exec vitest run /);
+
+      // Explicit packageManager overrides lockfile auto-detection.
+      const bunCmds = await call<Page>(session.client, 'get_run_commands', {
+        directory: 'packages/execution',
+        packageManager: 'bun',
+        vacuous: true,
+      });
+      expect(bunCmds.commands[0]?.command).toMatch(/^bunx vitest run /);
+
+      // Without strictRelated, related includes dynamic-feed.test.ts (hasUnfollowedDependencies).
+      const nonStrict = await call<Page>(session.client, 'get_run_commands', {
+        directory: 'packages/execution',
+        related: ['packages/execution/src/router.ts'],
+      });
+      expect(nonStrict.commands[0]?.files).toEqual(['tests/dynamic-feed.test.ts', 'tests/router.test.ts']);
+
+      // With strictRelated: true, only tests directly depending on src/router.ts remain in both get_run_commands and test_summary!
+      const strict = await call<Page>(session.client, 'get_run_commands', {
+        directory: 'packages/execution',
+        related: ['packages/execution/src/router.ts'],
+        strictRelated: true,
+      });
+      expect(strict.commands[0]?.files).toEqual(['tests/router.test.ts']);
+
+      const summaryStrict = await call<{ commands: StampedRunCommand[] }>(session.client, 'test_summary', {
+        directory: 'packages/execution',
+        related: ['packages/execution/src/router.ts'],
+        strictRelated: true,
+        packageManager: 'yarn',
+      });
+      expect(summaryStrict.commands[0]?.files).toEqual(['tests/router.test.ts']);
+      expect(summaryStrict.commands[0]?.command).toMatch(/^yarn vitest run /);
+    } finally {
+      await session.close();
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
   }
 });

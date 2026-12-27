@@ -12,11 +12,12 @@ The request examples show the tool name and arguments, without a JSON-RPC envelo
 - [scan_diagnostics](#scan_diagnostics)
 - [diff_tests](#diff_tests)
 - [get_run_commands](#get_run_commands)
+- [audit_tests](#audit_tests)
 
 ## Shared behavior
 
-- All six tools are workspace-first by default: when `--framework` was not pinned at startup and neither `framework` nor `frameworks` is passed, each call discovers every supported runner in `directory` and reconciles overlapping files.
-- Recent workspace scans and git diffs reuse a short-TTL in-memory LRU cache keyed by file and git-status fingerprints so pagination and chained tool calls avoid redundant scans while invalidating immediately on any file edit, creation or deletion.
+- All seven tools are workspace-first by default: when `--framework` was not pinned at startup and neither `framework` nor `frameworks` is passed, each call discovers every supported runner in `directory` and reconciles overlapping files.
+- Scans and diffs are kept in memory for up to five minutes, so pagination and chained tool calls do not scan again. Each call first checks the files on disk, including those git ignores, and scans again after an edit.
 - Input objects reject unknown keys. Keep the other arguments unchanged when passing nextCursor back as cursor.
 - A null nextCursor ends pagination. get_tests uses remaining ids instead of a cursor when a response is full.
 - directory and related paths are relative to the configured server root. patterns and diagnostic path are relative to directory; narrowing directory does not change the base of related.
@@ -45,6 +46,8 @@ Discovers runners and counts tests by state, tag and annotation across the works
 | `tags`             | string[] | No       | Match any of these tags (e.g. ["@smoke"]). Minimum items: 1. Each item: Minimum length: 1.                                                                                           |
 | `grep`             | string   | No       | Case-insensitive regex on `fullName`. Minimum length: 1.                                                                                                                             |
 | `related`          | string[] | No       | Changed paths relative to project root (`git diff --name-only`). Each item: Minimum length: 1.                                                                                       |
+| `strictRelated`    | boolean  | No       | Exclude `hasUnfollowedDependencies` fallback matches from `related`.                                                                                                                 |
+| `packageManager`   | string   | No       | What runs the runner. Default "auto": by the nearest lockfile up to root, else "npm". Values: `auto`, `npm`, `pnpm`, `yarn`, `bun`.                                                  |
 | `groupBy`          | string   | No       | Group matching counts by runner, file, tag or project. Values: `runner`, `file`, `tag`, `project`.                                                                                   |
 | `limit`            | integer  | No       | Max items per page. Default: `50`. Minimum: 1. Maximum: 200.                                                                                                                         |
 | `cursor`           | string   | No       | `nextCursor` from previous page. Minimum length: 1.                                                                                                                                  |
@@ -233,26 +236,33 @@ Searches and filters tests across workspace runners without running them. Each i
 
 ### Arguments
 
-| Field              | Type     | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------ | -------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `directory`        | string   | No       | Subdirectory relative to root. Default: root. Minimum length: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `framework`        | string   | No       | Single runner; omit to discover all runners. Values: `playwright`, `vitest`, `jest`, `mocha`, `jasmine`, `cypress`, `webdriverio`, `node`, `bun`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `frameworks`       | string[] | No       | Explicit runners; do not combine with `framework`. Minimum items: 1. Each item: Values: `playwright`, `vitest`, `jest`, `mocha`, `jasmine`, `cypress`, `webdriverio`, `node`, `bun`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `patterns`         | string[] | No       | Test file globs relative to `directory`. Minimum items: 1. Each item: Minimum length: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `expandCases`      | boolean  | No       | Expand `.each`/`.for` and loops into per-case records (changes ids).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `testPackages`     | string[] | No       | Extra packages exporting test/assertion functions. Minimum items: 1. Each item: Minimum length: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `assertionHelpers` | string[] | No       | Custom assertion helper names (e.g. ["assertOrderFilled"]). Minimum items: 1. Each item: Minimum length: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `states`           | string[] | No       | Match any of these test states. Minimum items: 1. Each item: Values: `active`, `skip`, `fixme`, `todo`, `expectedToFail`, `notLoaded`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `tags`             | string[] | No       | Match any of these tags (e.g. ["@smoke"]). Minimum items: 1. Each item: Minimum length: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `grep`             | string   | No       | Case-insensitive regex on `fullName`. Minimum length: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `related`          | string[] | No       | Changed paths relative to project root (`git diff --name-only`). Each item: Minimum length: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `projects`         | string[] | No       | Match any of these config project names. Minimum items: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `only`             | boolean  | No       | Keep `.only`-focused tests.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `unconditional`    | boolean  | No       | Keep tests with unconditional state.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `withoutReason`    | boolean  | No       | Keep non-active tests (except notLoaded) lacking a reason.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `fields`           | string[] | No       | TestRecord keys besides `id` and `framework`. Default: fullName, relativeFilePath, lineStart, state, reason, condition, tags. Minimum items: 1. Each item: Values: `fixedWaits`, `id`, `bodyHash`, `dependencyHash`, `dependencies`, `hasUnfollowedDependencies`, `dependencyGlobs`, `unfollowedDependencies`, `suiteId`, `parentTestId`, `suitePath`, `relativeFilePath`, `fileName`, `lineStart`, `lineEnd`, `columnStart`, `columnEnd`, `declaredAt`, `title`, `titleWithoutTags`, `hasDynamicTitle`, `fullName`, `isTypeTest`, `state`, `isActive`, `isSkipped`, `isFixme`, `isTodo`, `isExpectedToFail`, `isNotLoaded`, `isOnly`, `isConditional`, `condition`, `reason`, `hasDynamicReason`, `stateSource`, `stateLine`, `isParallel`, `isSerial`, `tags`, `annotations`, `comments`, `locks`, `meta`, `hooks`, `timeout`, `isSlow`, `slowCondition`, `retries`, `retryDelay`, `retryCondition`, `repeats`, `timeoutSource`, `retriesSource`, `repeatsSource`, `timeoutConfigText`, `retriesConfigText`, `repeatsConfigText`, `fixtures`, `hasAssertionCall`, `assertionCount`, `weakAssertionCount`, `vacuousAssertionCount`, `unawaitedAssertionCount`, `ineffectiveAssertionCount`, `specificAssertions`, `expectCount`, `expectedAssertions`, `expectsAssertions`, `hasEmptyBody`, `steps`, `isBenchmark`, `isParameterized`, `caseCount`, `caseIndex`, `isInLoop`, `isInCondition`, `isInFunction`, `projects`. |
-| `limit`            | integer  | No       | Max items per page. Default: `50`. Minimum: 1. Maximum: 200.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `cursor`           | string   | No       | `nextCursor` from previous page. Minimum length: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Field               | Type     | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------- | -------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `directory`         | string   | No       | Subdirectory relative to root. Default: root. Minimum length: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `framework`         | string   | No       | Single runner; omit to discover all runners. Values: `playwright`, `vitest`, `jest`, `mocha`, `jasmine`, `cypress`, `webdriverio`, `node`, `bun`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `frameworks`        | string[] | No       | Explicit runners; do not combine with `framework`. Minimum items: 1. Each item: Values: `playwright`, `vitest`, `jest`, `mocha`, `jasmine`, `cypress`, `webdriverio`, `node`, `bun`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `patterns`          | string[] | No       | Test file globs relative to `directory`. Minimum items: 1. Each item: Minimum length: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `expandCases`       | boolean  | No       | Expand `.each`/`.for` and loops into per-case records (changes ids).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `testPackages`      | string[] | No       | Extra packages exporting test/assertion functions. Minimum items: 1. Each item: Minimum length: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `assertionHelpers`  | string[] | No       | Custom assertion helper names (e.g. ["assertOrderFilled"]). Minimum items: 1. Each item: Minimum length: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `states`            | string[] | No       | Match any of these test states. Minimum items: 1. Each item: Values: `active`, `skip`, `fixme`, `todo`, `expectedToFail`, `notLoaded`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `tags`              | string[] | No       | Match any of these tags (e.g. ["@smoke"]). Minimum items: 1. Each item: Minimum length: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `grep`              | string   | No       | Case-insensitive regex on `fullName`. Minimum length: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `related`           | string[] | No       | Changed paths relative to project root (`git diff --name-only`). Each item: Minimum length: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `strictRelated`     | boolean  | No       | Exclude `hasUnfollowedDependencies` fallback matches from `related`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `projects`          | string[] | No       | Match any of these config project names. Minimum items: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `only`              | boolean  | No       | Keep `.only`-focused tests.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `unconditional`     | boolean  | No       | Keep tests with unconditional state.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `withoutReason`     | boolean  | No       | Keep non-active tests (except notLoaded) lacking a reason.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `vacuous`           | boolean  | No       | Keep tests whose `vacuousAssertionCount` is above 0.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `unawaited`         | boolean  | No       | Keep tests whose `unawaitedAssertionCount` is above 0.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `ineffective`       | boolean  | No       | Keep tests whose `ineffectiveAssertionCount` is above 0.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `emptyBody`         | boolean  | No       | Keep tests with an empty body (`hasEmptyBody`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `withoutAssertions` | boolean  | No       | Keep active non-type/benchmark non-empty tests without recognized assertions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `hasFixedWaits`     | boolean  | No       | Keep tests with fixed waits of a known or a computed length.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `fields`            | string[] | No       | TestRecord keys besides `id` and `framework`. Default: fullName, relativeFilePath, lineStart, state, reason, condition, tags. Minimum items: 1. Each item: Values: `fixedWaits`, `id`, `bodyHash`, `dependencyHash`, `dependencies`, `hasUnfollowedDependencies`, `dependencyGlobs`, `unfollowedDependencies`, `suiteId`, `parentTestId`, `suitePath`, `relativeFilePath`, `fileName`, `lineStart`, `lineEnd`, `columnStart`, `columnEnd`, `declaredAt`, `title`, `titleWithoutTags`, `hasDynamicTitle`, `fullName`, `isTypeTest`, `state`, `isActive`, `isSkipped`, `isFixme`, `isTodo`, `isExpectedToFail`, `isNotLoaded`, `isOnly`, `isConditional`, `condition`, `reason`, `hasDynamicReason`, `stateSource`, `stateLine`, `isParallel`, `isSerial`, `tags`, `annotations`, `comments`, `locks`, `meta`, `hooks`, `timeout`, `isSlow`, `slowCondition`, `retries`, `retryDelay`, `retryCondition`, `repeats`, `timeoutSource`, `retriesSource`, `repeatsSource`, `timeoutConfigText`, `retriesConfigText`, `repeatsConfigText`, `fixtures`, `hasAssertionCall`, `assertionCount`, `weakAssertionCount`, `vacuousAssertionCount`, `unawaitedAssertionCount`, `ineffectiveAssertionCount`, `specificAssertions`, `expectCount`, `expectedAssertions`, `expectsAssertions`, `hasEmptyBody`, `steps`, `isBenchmark`, `isParameterized`, `caseCount`, `caseIndex`, `isInLoop`, `isInCondition`, `isInFunction`, `projects`. |
+| `limit`             | integer  | No       | Max items per page. Default: `50`. Minimum: 1. Maximum: 200.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `cursor`            | string   | No       | `nextCursor` from previous page. Minimum length: 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 ### Response fields
 
@@ -533,7 +543,7 @@ Response:
 
 Available since MCP 0.19.0. Arguments added later have their own compatibility requirements; see [versioning](../README.md#versioning).
 
-Compares tests across git revisions (`baseRef`, optional `headRef`) or two saved JSON scans (`before`, `after` — single-runner or workspace) without running tests. Omitting `headRef` or passing "WORKTREE" compares `baseRef` against the live uncommitted working tree (`includesWorkingTree: true`). Catches added, removed, renamed, moved, `newlySkipped` and `assertionsWeakened` tests across runners. `assertionsWeakened` means the test checks less than before; merging assertions or moving them to another test is not reported.
+Compares tests across git revisions (`baseRef`, optional `headRef` or `staged: true`) or two saved JSON scans (`before`, `after` — single-runner or workspace) without running tests. Omitting `headRef` or passing "WORKTREE" compares `baseRef` against the live uncommitted working tree (`includesWorkingTree: true`). `findings` are the changes that can hide a failure; `changes` pages every added, removed, renamed, moved, `newlySkipped` and `assertionsWeakened` test with the fields a review needs (get_tests has the rest). `assertionsWeakened` means the test checks less than before; merging assertions or moving them to another test is not reported.
 
 ### Arguments
 
@@ -541,6 +551,7 @@ Compares tests across git revisions (`baseRef`, optional `headRef`) or two saved
 | ------------------ | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `baseRef`          | string   | No       | Base git ref (branch, tag or commit SHA). Minimum length: 1.                                                                                                                         |
 | `headRef`          | string   | No       | Head git ref, or "WORKTREE" (or omit) to include uncommitted working-tree edits. Minimum length: 1.                                                                                  |
+| `staged`           | boolean  | No       | Compare `baseRef` against staged git index changes; do not combine with `headRef`.                                                                                                   |
 | `before`           | string   | No       | Old saved JSON scan relative to root (max 128 MiB). Minimum length: 1.                                                                                                               |
 | `after`            | string   | No       | New saved JSON scan relative to root (max 128 MiB). Minimum length: 1.                                                                                                               |
 | `directory`        | string   | No       | Subdirectory relative to root. Default: root. Minimum length: 1.                                                                                                                     |
@@ -555,23 +566,25 @@ Compares tests across git revisions (`baseRef`, optional `headRef`) or two saved
 
 ### Response fields
 
-| Field                 | Type                | Required | Description                                                                                   |
-| --------------------- | ------------------- | -------- | --------------------------------------------------------------------------------------------- |
-| `frameworks`          | Framework[]         | Yes      | Canonical list of runners present in either side of the comparison.                           |
-| `baseCommit`          | string or null      | Yes      | Resolved 40-character git SHA of `baseRef`, or null for saved JSON files.                     |
-| `headCommit`          | string or null      | Yes      | Resolved 40-character git SHA of `headRef`, or null for the working tree or saved JSON files. |
-| `includesWorkingTree` | boolean             | Yes      | True when the head side scanned the live working tree (`headRef` omitted or "WORKTREE").      |
-| `beforeToolVersion`   | string              | Yes      | test-inventory version of the base scan.                                                      |
-| `afterToolVersion`    | string              | Yes      | test-inventory version of the head scan.                                                      |
-| `hashesComparable`    | boolean             | Yes      | Whether body/dependency hashes and rename/weakened-assertion checks are comparable.           |
-| `summary`             | DiffSummary         | Yes      | Combined change category counts across compared runners.                                      |
-| `runners`             | DiffRunner[]        | Yes      | Per-runner diff summary, change count and warnings in `frameworks` order.                     |
-| `guardrails`          | GuardrailChange[]   | Yes      | Config, script, workflow and uncollected-file guardrail weakenings.                           |
-| `warnings`            | string[]            | Yes      | Comparison warnings (such as tool version mismatch or scan errors).                           |
-| `changes`             | StampedTestChange[] | Yes      | One page of test changes stamped with `framework`.                                            |
-| `total`               | integer             | Yes      | Total matching items across pages.                                                            |
-| `nextCursor`          | string or null      | Yes      | Cursor for next page, or null on last page.                                                   |
-| `hint`                | string or null      | Yes      | Next-step guidance when applicable.                                                           |
+| Field                 | Type                | Required | Description                                                                                                 |
+| --------------------- | ------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `frameworks`          | Framework[]         | Yes      | Canonical list of runners present in either side of the comparison.                                         |
+| `baseCommit`          | string or null      | Yes      | Resolved 40-character git SHA of `baseRef`, or null for saved JSON files.                                   |
+| `headCommit`          | string or null      | Yes      | Resolved 40-character git SHA of `headRef`, or null for the working tree, staged index or saved JSON files. |
+| `includesWorkingTree` | boolean             | Yes      | True when the head side scanned the live working tree (`headRef` omitted or "WORKTREE").                    |
+| `beforeToolVersion`   | string              | Yes      | test-inventory version of the base scan.                                                                    |
+| `afterToolVersion`    | string              | Yes      | test-inventory version of the head scan.                                                                    |
+| `hashesComparable`    | boolean             | Yes      | Whether body/dependency hashes and rename/weakened-assertion checks are comparable.                         |
+| `summary`             | DiffSummary         | Yes      | Combined change category counts across compared runners.                                                    |
+| `runners`             | DiffRunner[]        | Yes      | Per-runner diff summary, change count and warnings in `frameworks` order.                                   |
+| `findings`            | DiffFinding[]       | Yes      | Changes that can hide a failure, tests first; the same on every page.                                       |
+| `findingsTotal`       | integer             | Yes      | Total findings; more than `findings` holds when they would not fit.                                         |
+| `guardrails`          | GuardrailChange[]   | Yes      | Config, script, workflow and uncollected-file guardrail weakenings.                                         |
+| `warnings`            | string[]            | Yes      | Comparison warnings (such as tool version mismatch or scan errors).                                         |
+| `changes`             | StampedTestChange[] | Yes      | One page of concise test changes stamped with `framework`.                                                  |
+| `total`               | integer             | Yes      | Total matching items across pages.                                                                          |
+| `nextCursor`          | string or null      | Yes      | Cursor for next page, or null on last page.                                                                 |
+| `hint`                | string or null      | Yes      | Next-step guidance when applicable.                                                                         |
 
 Nested test records use the [core output format](https://huldoser.github.io/test-inventory/reference/output).
 
@@ -637,122 +650,35 @@ Response:
       "warnings": []
     }
   ],
+  "findings": [
+    {
+      "category": "newly-skipped",
+      "relativeFilePath": "tests/login.spec.ts",
+      "lineStart": 9,
+      "fullName": "login > signs in with email and password",
+      "message": "The test no longer runs (skip)."
+    }
+  ],
+  "findingsTotal": 1,
   "guardrails": [],
   "warnings": [],
   "changes": [
     {
       "framework": "playwright",
       "kinds": ["dependenciesChanged", "newlySkipped", "stateChanged", "metadataChanged"],
+      "changedFields": ["dependencyHash", "isActive", "isSkipped", "state", "stateSource"],
       "match": "id",
       "before": {
-        "dependencyGlobs": [],
-        "fixedWaits": {
-          "perTestMs": 0,
-          "sharedHookMs": 0,
-          "hasNonLiteral": false,
-          "hasVariableCount": false,
-          "traversalLimited": false
-        },
-        "hasAssertionCall": null,
-        "assertionCount": 1,
-        "weakAssertionCount": 0,
-        "vacuousAssertionCount": 0,
-        "unawaitedAssertionCount": 0,
-        "ineffectiveAssertionCount": 0,
-        "specificAssertions": ["toHaveURL:4806e069"],
         "id": "c5e380de5d1489e7",
+        "fullName": "login > signs in with email and password",
+        "relativeFilePath": "tests/login.spec.ts",
+        "lineStart": 9,
+        "state": "active",
+        "reason": null,
+        "condition": null,
+        "tags": ["@smoke"],
         "bodyHash": "7e88c071a1b22e35",
         "dependencyHash": "a6e8610e32cc978a",
-        "dependencies": [
-          "fixtures/index.ts",
-          "pages/login-page.ts",
-          "playwright.config.ts",
-          "test-data/accounts.ts",
-          "tests/login.spec.ts"
-        ],
-        "hasUnfollowedDependencies": false,
-        "unfollowedDependencies": [],
-        "suiteId": "d9caec00cd2537da",
-        "parentTestId": null,
-        "suitePath": ["login"],
-        "relativeFilePath": "tests/login.spec.ts",
-        "fileName": "login.spec.ts",
-        "lineStart": 9,
-        "lineEnd": 12,
-        "columnStart": 3,
-        "columnEnd": 5,
-        "declaredAt": null,
-        "title": "signs in with email and password",
-        "titleWithoutTags": "signs in with email and password",
-        "hasDynamicTitle": false,
-        "fullName": "login > signs in with email and password",
-        "isTypeTest": false,
-        "state": "active",
-        "isActive": true,
-        "isSkipped": false,
-        "isFixme": false,
-        "isTodo": false,
-        "isExpectedToFail": false,
-        "isNotLoaded": false,
-        "isOnly": false,
-        "isConditional": false,
-        "condition": null,
-        "reason": null,
-        "hasDynamicReason": false,
-        "stateSource": null,
-        "stateLine": null,
-        "isParallel": false,
-        "isSerial": false,
-        "tags": ["@smoke"],
-        "annotations": [],
-        "comments": [],
-        "locks": [],
-        "meta": null,
-        "hooks": {
-          "beforeAll": 0,
-          "beforeEach": 1,
-          "afterEach": 0,
-          "afterAll": 0,
-          "aroundEach": 0,
-          "aroundAll": 0
-        },
-        "timeout": null,
-        "isSlow": false,
-        "slowCondition": null,
-        "retries": null,
-        "retryDelay": null,
-        "retryCondition": null,
-        "repeats": null,
-        "timeoutSource": null,
-        "retriesSource": "config",
-        "repeatsSource": null,
-        "timeoutConfigText": null,
-        "retriesConfigText": "process.env.CI ? 2 : 0",
-        "repeatsConfigText": null,
-        "fixtures": ["loginPage", "page"],
-        "expectCount": 1,
-        "expectedAssertions": null,
-        "expectsAssertions": false,
-        "hasEmptyBody": false,
-        "steps": [],
-        "isBenchmark": false,
-        "isParameterized": false,
-        "caseCount": null,
-        "caseIndex": null,
-        "isInLoop": false,
-        "isInCondition": false,
-        "isInFunction": false,
-        "projects": ["chromium", "webkit", "mobile-smoke"]
-      },
-      "after": {
-        "dependencyGlobs": [],
-        "fixedWaits": {
-          "perTestMs": 0,
-          "sharedHookMs": 0,
-          "hasNonLiteral": false,
-          "hasVariableCount": false,
-          "traversalLimited": false
-        },
         "hasAssertionCall": null,
         "assertionCount": 1,
         "weakAssertionCount": 0,
@@ -760,91 +686,40 @@ Response:
         "unawaitedAssertionCount": 0,
         "ineffectiveAssertionCount": 0,
         "specificAssertions": ["toHaveURL:4806e069"],
+        "fixedWaits": {
+          "perTestMs": 0,
+          "sharedHookMs": 0,
+          "hasNonLiteral": false,
+          "hasVariableCount": false,
+          "traversalLimited": false
+        }
+      },
+      "after": {
         "id": "c5e380de5d1489e7",
+        "fullName": "login > signs in with email and password",
+        "relativeFilePath": "tests/login.spec.ts",
+        "lineStart": 9,
+        "state": "skip",
+        "reason": null,
+        "condition": null,
+        "tags": ["@smoke"],
         "bodyHash": "7e88c071a1b22e35",
         "dependencyHash": "7983657d7cf0bae8",
-        "dependencies": [
-          "fixtures/index.ts",
-          "pages/login-page.ts",
-          "playwright.config.ts",
-          "test-data/accounts.ts",
-          "tests/login.spec.ts"
-        ],
-        "hasUnfollowedDependencies": false,
-        "unfollowedDependencies": [],
-        "suiteId": "d9caec00cd2537da",
-        "parentTestId": null,
-        "suitePath": ["login"],
-        "relativeFilePath": "tests/login.spec.ts",
-        "fileName": "login.spec.ts",
-        "lineStart": 9,
-        "lineEnd": 12,
-        "columnStart": 3,
-        "columnEnd": 5,
-        "declaredAt": null,
-        "title": "signs in with email and password",
-        "titleWithoutTags": "signs in with email and password",
-        "hasDynamicTitle": false,
-        "fullName": "login > signs in with email and password",
-        "isTypeTest": false,
-        "state": "skip",
-        "isActive": false,
-        "isSkipped": true,
-        "isFixme": false,
-        "isTodo": false,
-        "isExpectedToFail": false,
-        "isNotLoaded": false,
-        "isOnly": false,
-        "isConditional": false,
-        "condition": null,
-        "reason": null,
-        "hasDynamicReason": false,
-        "stateSource": "test",
-        "stateLine": 9,
-        "isParallel": false,
-        "isSerial": false,
-        "tags": ["@smoke"],
-        "annotations": [],
-        "comments": [],
-        "locks": [],
-        "meta": null,
-        "hooks": {
-          "beforeAll": 0,
-          "beforeEach": 1,
-          "afterEach": 0,
-          "afterAll": 0,
-          "aroundEach": 0,
-          "aroundAll": 0
-        },
-        "timeout": null,
-        "isSlow": false,
-        "slowCondition": null,
-        "retries": null,
-        "retryDelay": null,
-        "retryCondition": null,
-        "repeats": null,
-        "timeoutSource": null,
-        "retriesSource": "config",
-        "repeatsSource": null,
-        "timeoutConfigText": null,
-        "retriesConfigText": "process.env.CI ? 2 : 0",
-        "repeatsConfigText": null,
-        "fixtures": ["loginPage", "page"],
-        "expectCount": 1,
-        "expectedAssertions": null,
-        "expectsAssertions": false,
-        "hasEmptyBody": false,
-        "steps": [],
-        "isBenchmark": false,
-        "isParameterized": false,
-        "caseCount": null,
-        "caseIndex": null,
-        "isInLoop": false,
-        "isInCondition": false,
-        "isInFunction": false,
-        "projects": ["chromium", "webkit", "mobile-smoke"]
-      },
-      "changedFields": ["dependencyHash", "isActive", "isSkipped", "state", "stateSource"]
+        "hasAssertionCall": null,
+        "assertionCount": 1,
+        "weakAssertionCount": 0,
+        "vacuousAssertionCount": 0,
+        "unawaitedAssertionCount": 0,
+        "ineffectiveAssertionCount": 0,
+        "specificAssertions": ["toHaveURL:4806e069"],
+        "fixedWaits": {
+          "perTestMs": 0,
+          "sharedHookMs": 0,
+          "hasNonLiteral": false,
+          "hasVariableCount": false,
+          "traversalLimited": false
+        }
+      }
     }
   ],
   "total": 1,
@@ -861,25 +736,33 @@ Returns POSIX shell runner commands across workspace runners for `related` chang
 
 ### Arguments
 
-| Field              | Type     | Required | Description                                                                                                                                                                          |
-| ------------------ | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `directory`        | string   | No       | Subdirectory relative to root. Default: root. Minimum length: 1.                                                                                                                     |
-| `framework`        | string   | No       | Single runner; omit to discover all runners. Values: `playwright`, `vitest`, `jest`, `mocha`, `jasmine`, `cypress`, `webdriverio`, `node`, `bun`.                                    |
-| `frameworks`       | string[] | No       | Explicit runners; do not combine with `framework`. Minimum items: 1. Each item: Values: `playwright`, `vitest`, `jest`, `mocha`, `jasmine`, `cypress`, `webdriverio`, `node`, `bun`. |
-| `patterns`         | string[] | No       | Test file globs relative to `directory`. Minimum items: 1. Each item: Minimum length: 1.                                                                                             |
-| `expandCases`      | boolean  | No       | Expand `.each`/`.for` and loops into per-case records (changes ids).                                                                                                                 |
-| `testPackages`     | string[] | No       | Extra packages exporting test/assertion functions. Minimum items: 1. Each item: Minimum length: 1.                                                                                   |
-| `assertionHelpers` | string[] | No       | Custom assertion helper names (e.g. ["assertOrderFilled"]). Minimum items: 1. Each item: Minimum length: 1.                                                                          |
-| `states`           | string[] | No       | Match any of these test states. Minimum items: 1. Each item: Values: `active`, `skip`, `fixme`, `todo`, `expectedToFail`, `notLoaded`.                                               |
-| `tags`             | string[] | No       | Match any of these tags (e.g. ["@smoke"]). Minimum items: 1. Each item: Minimum length: 1.                                                                                           |
-| `grep`             | string   | No       | Case-insensitive regex on `fullName`. Minimum length: 1.                                                                                                                             |
-| `related`          | string[] | No       | Changed files relative to project root (as `git diff --name-only` outputs). Minimum items: 1. Each item: Minimum length: 1.                                                          |
-| `projects`         | string[] | No       | Match any of these config project names. Minimum items: 1.                                                                                                                           |
-| `only`             | boolean  | No       | Keep `.only`-focused tests.                                                                                                                                                          |
-| `unconditional`    | boolean  | No       | Keep tests with unconditional state.                                                                                                                                                 |
-| `withoutReason`    | boolean  | No       | Keep non-active tests (except notLoaded) lacking a reason.                                                                                                                           |
-| `limit`            | integer  | No       | Max items per page. Default: `50`. Minimum: 1. Maximum: 200.                                                                                                                         |
-| `cursor`           | string   | No       | `nextCursor` from previous page. Minimum length: 1.                                                                                                                                  |
+| Field               | Type     | Required | Description                                                                                                                                                                          |
+| ------------------- | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `directory`         | string   | No       | Subdirectory relative to root. Default: root. Minimum length: 1.                                                                                                                     |
+| `framework`         | string   | No       | Single runner; omit to discover all runners. Values: `playwright`, `vitest`, `jest`, `mocha`, `jasmine`, `cypress`, `webdriverio`, `node`, `bun`.                                    |
+| `frameworks`        | string[] | No       | Explicit runners; do not combine with `framework`. Minimum items: 1. Each item: Values: `playwright`, `vitest`, `jest`, `mocha`, `jasmine`, `cypress`, `webdriverio`, `node`, `bun`. |
+| `patterns`          | string[] | No       | Test file globs relative to `directory`. Minimum items: 1. Each item: Minimum length: 1.                                                                                             |
+| `expandCases`       | boolean  | No       | Expand `.each`/`.for` and loops into per-case records (changes ids).                                                                                                                 |
+| `testPackages`      | string[] | No       | Extra packages exporting test/assertion functions. Minimum items: 1. Each item: Minimum length: 1.                                                                                   |
+| `assertionHelpers`  | string[] | No       | Custom assertion helper names (e.g. ["assertOrderFilled"]). Minimum items: 1. Each item: Minimum length: 1.                                                                          |
+| `states`            | string[] | No       | Match any of these test states. Minimum items: 1. Each item: Values: `active`, `skip`, `fixme`, `todo`, `expectedToFail`, `notLoaded`.                                               |
+| `tags`              | string[] | No       | Match any of these tags (e.g. ["@smoke"]). Minimum items: 1. Each item: Minimum length: 1.                                                                                           |
+| `grep`              | string   | No       | Case-insensitive regex on `fullName`. Minimum length: 1.                                                                                                                             |
+| `related`           | string[] | No       | Changed files relative to project root (as `git diff --name-only` outputs). Minimum items: 1. Each item: Minimum length: 1.                                                          |
+| `strictRelated`     | boolean  | No       | Exclude `hasUnfollowedDependencies` fallback matches from `related`.                                                                                                                 |
+| `projects`          | string[] | No       | Match any of these config project names. Minimum items: 1.                                                                                                                           |
+| `only`              | boolean  | No       | Keep `.only`-focused tests.                                                                                                                                                          |
+| `unconditional`     | boolean  | No       | Keep tests with unconditional state.                                                                                                                                                 |
+| `withoutReason`     | boolean  | No       | Keep non-active tests (except notLoaded) lacking a reason.                                                                                                                           |
+| `vacuous`           | boolean  | No       | Keep tests whose `vacuousAssertionCount` is above 0.                                                                                                                                 |
+| `unawaited`         | boolean  | No       | Keep tests whose `unawaitedAssertionCount` is above 0.                                                                                                                               |
+| `ineffective`       | boolean  | No       | Keep tests whose `ineffectiveAssertionCount` is above 0.                                                                                                                             |
+| `emptyBody`         | boolean  | No       | Keep tests with an empty body (`hasEmptyBody`).                                                                                                                                      |
+| `withoutAssertions` | boolean  | No       | Keep active non-type/benchmark non-empty tests without recognized assertions.                                                                                                        |
+| `hasFixedWaits`     | boolean  | No       | Keep tests with fixed waits of a known or a computed length.                                                                                                                         |
+| `packageManager`    | string   | No       | What runs the runner. Default "auto": by the nearest lockfile up to root, else "npm". Values: `auto`, `npm`, `pnpm`, `yarn`, `bun`.                                                  |
+| `limit`             | integer  | No       | Max items per page. Default: `50`. Minimum: 1. Maximum: 200.                                                                                                                         |
+| `cursor`            | string   | No       | `nextCursor` from previous page. Minimum length: 1.                                                                                                                                  |
 
 ### Response fields
 
@@ -924,6 +807,161 @@ Response:
   "nextCursor": null,
   "scanErrors": 0,
   "hint": null
+}
+```
+
+## audit_tests
+
+Available since MCP 0.21.0. Arguments added later have their own compatibility requirements; see [versioning](../README.md#versioning).
+
+Runs a zero-execution test suite health scorecard across workspace runners and uncollected candidate test files on disk without running tests. Reports category `counts`, `fixedWaitsSummary` and bounded `findings` for uncollected/unknown files, `.only`, vacuous/unawaited/ineffective assertions, empty or assertionless active tests, disabled tests, fixed waits and scan errors.
+
+### Arguments
+
+| Field              | Type     | Required | Description                                                                                                                                                                                                                                                                                       |
+| ------------------ | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `directory`        | string   | No       | Subdirectory relative to root. Default: root. Minimum length: 1.                                                                                                                                                                                                                                  |
+| `framework`        | string   | No       | Single runner; omit to discover all runners. Values: `playwright`, `vitest`, `jest`, `mocha`, `jasmine`, `cypress`, `webdriverio`, `node`, `bun`.                                                                                                                                                 |
+| `frameworks`       | string[] | No       | Explicit runners; do not combine with `framework`. Minimum items: 1. Each item: Values: `playwright`, `vitest`, `jest`, `mocha`, `jasmine`, `cypress`, `webdriverio`, `node`, `bun`.                                                                                                              |
+| `patterns`         | string[] | No       | Test file globs relative to `directory`. Minimum items: 1. Each item: Minimum length: 1.                                                                                                                                                                                                          |
+| `expandCases`      | boolean  | No       | Expand `.each`/`.for` and loops into per-case records (changes ids).                                                                                                                                                                                                                              |
+| `testPackages`     | string[] | No       | Extra packages exporting test/assertion functions. Minimum items: 1. Each item: Minimum length: 1.                                                                                                                                                                                                |
+| `assertionHelpers` | string[] | No       | Custom assertion helper names (e.g. ["assertOrderFilled"]). Minimum items: 1. Each item: Minimum length: 1.                                                                                                                                                                                       |
+| `categories`       | string[] | No       | Include findings only for these categories (`counts` always covers all categories). Minimum items: 1. Each item: Values: `uncollected`, `unknown`, `focused`, `unawaited`, `vacuous`, `ineffective`, `empty`, `no-assertions`, `skipped`, `skipped-without-reason`, `fixed-waits`, `scan-errors`. |
+| `maxPerCategory`   | integer  | No       | Max findings returned per category (bounded by response size limit). Default: `25`. Minimum: 1. Maximum: 200.                                                                                                                                                                                     |
+
+### Response fields
+
+| Field                 | Type                   | Required | Description                                                                       |
+| --------------------- | ---------------------- | -------- | --------------------------------------------------------------------------------- |
+| `frameworks`          | Framework[]            | Yes      | Scanned runners in canonical order.                                               |
+| `summary`             | Summary                | Yes      | Combined counts over scanned tests across workspace runners.                      |
+| `counts`              | AuditCounts            | Yes      | Total findings per audit category across the workspace.                           |
+| `fixedWaitsSummary`   | AuditFixedWaitsSummary | Yes      | Totals of hardcoded per-test and shared-hook wait durations across the workspace. |
+| `findings`            | AuditFindings          | Yes      | Bounded findings per category (`[]` for unselected or zero-count categories).     |
+| `truncatedCategories` | AuditCategory[]        | Yes      | Selected categories whose `findings` list was capped.                             |
+| `scanErrors`          | integer                | Yes      | Error-level scan diagnostics; tests may be missing when nonzero.                  |
+| `hint`                | string or null         | Yes      | Next-step guidance when applicable.                                               |
+
+Nested test records use the [core output format](https://huldoser.github.io/test-inventory/reference/output).
+
+### Complete example
+
+```json
+{
+  "name": "audit_tests",
+  "arguments": {
+    "maxPerCategory": 2
+  }
+}
+```
+
+Response:
+
+```json
+{
+  "frameworks": ["playwright"],
+  "summary": {
+    "fileCount": 11,
+    "suiteCount": 12,
+    "testCount": 31,
+    "activeCount": 22,
+    "skipCount": 4,
+    "fixmeCount": 4,
+    "todoCount": 0,
+    "expectedToFailCount": 1,
+    "notLoadedCount": 0,
+    "onlyCount": 0,
+    "conditionalCount": 6,
+    "parallelCount": 7,
+    "serialCount": 3,
+    "parameterizedCount": 0,
+    "inLoopCount": 1,
+    "inConditionCount": 0,
+    "inFunctionCount": 0,
+    "typeTestCount": 0,
+    "benchmarkCount": 0,
+    "diagnosticCount": 1,
+    "tagCounts": {
+      "@backtest": 3,
+      "@orders": 12,
+      "@risk": 3,
+      "@smoke": 10
+    },
+    "annotationCounts": {
+      "issue": 3
+    }
+  },
+  "counts": {
+    "uncollected": 0,
+    "unknown": 0,
+    "focused": 0,
+    "unawaited": 0,
+    "vacuous": 0,
+    "ineffective": 0,
+    "empty": 0,
+    "no-assertions": 0,
+    "skipped": 8,
+    "skipped-without-reason": 2,
+    "fixed-waits": 0,
+    "scan-errors": 0
+  },
+  "fixedWaitsSummary": {
+    "testCount": 0,
+    "totalPerTestMs": 0,
+    "totalSharedHookMs": 0
+  },
+  "findings": {
+    "uncollected": [],
+    "unknown": [],
+    "focused": [],
+    "unawaited": [],
+    "vacuous": [],
+    "ineffective": [],
+    "empty": [],
+    "no-assertions": [],
+    "skipped": [
+      {
+        "framework": "playwright",
+        "id": "006bcf2289191aef",
+        "relativeFilePath": "tests/alerts.spec.ts",
+        "lineStart": 11,
+        "fullName": "price alerts > notifies when the price crosses above the alert",
+        "detail": "Alerts only trigger while the market is open"
+      },
+      {
+        "framework": "playwright",
+        "id": "4ef5fcb2d36793f3",
+        "relativeFilePath": "tests/alerts.spec.ts",
+        "lineStart": 16,
+        "fullName": "price alerts > does not notify for a price that was never reached",
+        "detail": "Alerts only trigger while the market is open"
+      }
+    ],
+    "skipped-without-reason": [
+      {
+        "framework": "playwright",
+        "id": "c5e380de5d1489e7",
+        "relativeFilePath": "tests/login.spec.ts",
+        "lineStart": 9,
+        "fullName": "login > signs in with email and password",
+        "detail": "skip"
+      },
+      {
+        "framework": "playwright",
+        "id": "dbb8916ae393be67",
+        "relativeFilePath": "tests/login.spec.ts",
+        "lineStart": 25,
+        "fullName": "login > asks for a one-time code on a new device",
+        "detail": "fixme"
+      }
+    ],
+    "fixed-waits": [],
+    "scan-errors": []
+  },
+  "truncatedCategories": ["skipped"],
+  "scanErrors": 0,
+  "hint": "Showing at most 2 findings per category (truncated: skipped). Pass `categories` to focus or find_tests to page every match."
 }
 ```
 

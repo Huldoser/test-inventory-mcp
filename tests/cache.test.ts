@@ -1,19 +1,34 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  statSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as core from 'test-inventory';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_CACHE_LIMIT,
+  CheckedCache,
   DEFAULT_CACHE_TTL_MS,
   hasUncommittedChanges,
   resolveGitRef,
+  resolveStagedTree,
+  STAT_BATCH_SIZE,
   TtlLruCache,
   workspaceFingerprint,
 } from '../src/cache.ts';
 import { clearGitDiffCache } from '../src/git-diff.ts';
-import { clearScanCache } from '../src/project.ts';
+import { clearScanCache, scanWorkspaceProject } from '../src/project.ts';
 import { call, connect } from './helpers.ts';
 
 vi.mock('test-inventory', { spy: true });
@@ -50,9 +65,10 @@ afterEach(() => {
 });
 
 describe('TtlLruCache and live workspace fingerprinting', () => {
-  it('enforces bounded LRU eviction and TTL expiration', () => {
+  it('enforces bounded LRU eviction and 5-minute TTL expiration', () => {
     const cache = new TtlLruCache<string>(2, DEFAULT_CACHE_TTL_MS);
     expect(DEFAULT_CACHE_LIMIT).toBe(8);
+    expect(DEFAULT_CACHE_TTL_MS).toBe(300_000);
     expect(cache.size).toBe(0);
 
     cache.set('orders', 'v1', 1_000);
@@ -194,28 +210,62 @@ test.skip('routes dark-pool midpoint order', () => { expect('routed').toBe('rout
     const fpCommitted = await workspaceFingerprint(unborn);
     expect(fpCommitted).not.toBe(fpUntracked);
 
-    // Staged rename (`R` entry in git status --porcelain=v1 -z)
+    // Staged rename
     git(['mv', 'orders.test.ts', 'limit-orders.test.ts'], unborn);
     const fpRenamed = await workspaceFingerprint(unborn);
     expect(fpRenamed).not.toBe(fpCommitted);
     git(['commit', '-m', 'Rename order test'], unborn);
 
-    // Unstaged deletion of tracked file (`statToken` catch -> 'deleted')
+    // Staged copy, in a repository set to show copies
+    git(['config', 'status.renames', 'copies'], unborn);
+    copyFileSync(path.join(unborn, 'limit-orders.test.ts'), path.join(unborn, 'stop-orders.test.ts'));
+    git(['add', 'stop-orders.test.ts'], unborn);
+    const fpCopied = await workspaceFingerprint(unborn);
+    expect(fpCopied).not.toBe(fpRenamed);
+    git(['commit', '-m', 'Copy stop order test'], unborn);
+
+    // Gitignored framework tsconfig (.svelte-kit/tsconfig.json) and batching across > STAT_BATCH_SIZE dirty files
+    writeFileSync(path.join(unborn, '.gitignore'), '.svelte-kit/\n');
+    git(['add', '.gitignore'], unborn);
+    git(['commit', '-m', 'Ignore .svelte-kit'], unborn);
+    const fpBeforeSvelteConfig = await workspaceFingerprint(unborn);
+    mkdirSync(path.join(unborn, '.svelte-kit'), { recursive: true });
+    writeFileSync(
+      path.join(unborn, '.svelte-kit/tsconfig.json'),
+      JSON.stringify({ compilerOptions: { paths: { '$lib/*': ['../src/lib/*'] } } }),
+    );
+    const fpAfterSvelteConfig = await workspaceFingerprint(unborn);
+    expect(fpAfterSvelteConfig).not.toBe(fpBeforeSvelteConfig);
+
+    mkdirSync(path.join(unborn, 'tests/batch'), { recursive: true });
+    for (let index = 0; index < STAT_BATCH_SIZE + 5; index++) {
+      writeFileSync(
+        path.join(unborn, `tests/batch/venue-${index}.test.ts`),
+        `import { test } from 'vitest';\ntest('checks venue ${index} quote feed', () => {});\n`,
+      );
+    }
+    const fpBatched = await workspaceFingerprint(unborn);
+    expect(fpBatched).not.toBe(fpAfterSvelteConfig);
+
+    // Unstaged deletion of tracked file
     unlinkSync(path.join(unborn, 'limit-orders.test.ts'));
     const fpDeleted = await workspaceFingerprint(unborn);
-    expect(fpDeleted).not.toBe(fpRenamed);
+    expect(fpDeleted).not.toBe(fpBatched);
 
-    // 2. Non-git directory with nested folders and ignored node_modules.
+    // 2. Non-git directory with nested folders, installed packages and build output.
     const nonGit = makeTempDir('ti-mcp-fs-fp-');
     mkdirSync(path.join(nonGit, 'tests'), { recursive: true });
     mkdirSync(path.join(nonGit, 'node_modules/vitest'), { recursive: true });
+    mkdirSync(path.join(nonGit, 'dist'), { recursive: true });
     writeFileSync(path.join(nonGit, 'node_modules/vitest/index.js'), 'export {};\n');
+    writeFileSync(path.join(nonGit, 'dist/ticket.test.js'), "test('opens the ticket', () => {});\n");
     writeFileSync(path.join(nonGit, 'tests/z-quotes.test.ts'), "test('streams quotes', () => {});\n");
     writeFileSync(path.join(nonGit, 'tests/a-orders.test.ts'), "test('routes limit order', () => {});\n");
     writeFileSync(path.join(nonGit, 'tests/m-alerts.test.ts'), "test('triggers price alert', () => {});\n");
 
     const fsFp1 = await workspaceFingerprint(nonGit);
-    // Changing node_modules does not affect the workspace fingerprint.
+    expect(await workspaceFingerprint(nonGit)).toBe(fsFp1);
+    // What is inside an installed package doesn't matter to a scan.
     writeFileSync(path.join(nonGit, 'node_modules/vitest/index.js'), 'export const changed = true;\n');
     expect(await workspaceFingerprint(nonGit)).toBe(fsFp1);
 
@@ -238,6 +288,7 @@ test.skip('routes dark-pool midpoint order', () => { expect('routed').toBe('rout
     await expect(workspaceFingerprint(nonGit, fsAborted.signal)).rejects.toBe(walkReason);
 
     expect(await resolveGitRef(nonGit, 'HEAD')).toBeNull();
+    expect(await resolveStagedTree(nonGit)).toBeNull();
     expect(await hasUncommittedChanges(nonGit)).toBe(false);
 
     // 3. Cancellation signal aborts runGitOrNull when aborted mid-flight or beforehand.
@@ -250,5 +301,189 @@ test.skip('routes dark-pool midpoint order', () => { expect('routed').toBe('rout
     const pending = resolveGitRef(unborn, 'HEAD', midFlight.signal);
     midFlight.abort(reason);
     await expect(pending).rejects.toThrow();
+  });
+});
+
+describe('a cached scan after an edit', () => {
+  /** Writes files, given by their path from `root`. */
+  function write(root: string, files: Record<string, string>): void {
+    for (const [file, content] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      writeFileSync(path.join(root, file), content);
+    }
+  }
+
+  const manifest = JSON.stringify({ devDependencies: { vitest: '3.0.0' } });
+  const order = (test: string) =>
+    `import { expect, test } from 'vitest';\n${test}('fills limit order', () => { expect(fill).toBe(1); });\n`;
+
+  function repository(files: Record<string, string>): string {
+    const repo = makeTempDir('ti-mcp-stale-');
+    git(['init', '-b', 'main'], repo);
+    write(repo, files);
+    git(['add', '-A'], repo);
+    git(['commit', '-m', 'Order tests'], repo);
+    return repo;
+  }
+
+  async function skipped(root: string, directory?: string): Promise<number> {
+    const config = { root, framework: 'vitest' as const, patterns: ['**/*.test.ts'] };
+    return (await scanWorkspaceProject(config, { directory })).summary.skipCount;
+  }
+
+  /** Each makes a project and returns its root, the scanned folder, and the folder of `orders.test.ts` to edit. */
+  const places: [string, () => { root: string; directory?: string; tests: string }][] = [
+    [
+      'in a folder git ignores',
+      () => {
+        const root = repository({ 'package.json': manifest, '.gitignore': 'generated/\n' });
+        return { root, tests: path.join(root, 'generated/desk') };
+      },
+    ],
+    [
+      'that git ignores by its name',
+      () => {
+        const root = repository({ 'package.json': manifest, '.gitignore': 'orders.test.ts\n' });
+        return { root, tests: path.join(root, 'tests') };
+      },
+    ],
+    [
+      'in an ignored folder of the scanned package',
+      () => {
+        const root = repository({ 'packages/web/package.json': manifest, '.gitignore': 'dist\n' });
+        return { root, directory: 'packages/web', tests: path.join(root, 'packages/web/dist') };
+      },
+    ],
+    [
+      'of a project in a folder that the repository around it ignores',
+      () => {
+        const root = path.join(repository({ '.gitignore': 'desks/\n' }), 'desks/equities');
+        return { root, tests: path.join(root, 'tests') };
+      },
+    ],
+    [
+      'in a repository inside this one',
+      () => {
+        const root = repository({ 'package.json': manifest });
+        write(root, { 'vendor/pricing/package.json': manifest });
+        git(['init', '-b', 'main'], path.join(root, 'vendor/pricing'));
+        return { root, tests: path.join(root, 'vendor/pricing/tests') };
+      },
+    ],
+    [
+      'in the build folder of a project without git',
+      () => {
+        const root = makeTempDir('ti-mcp-stale-plain-');
+        return { root, tests: path.join(root, 'build') };
+      },
+    ],
+  ];
+
+  it.each(places)('has the edit of a test file %s, and a file added next to it', async (_place, make) => {
+    const { root, directory, tests } = make();
+    write(tests, { 'orders.test.ts': order('test') });
+    expect(await skipped(root, directory)).toBe(0);
+    write(tests, { 'orders.test.ts': order('test.skip') });
+    expect(await skipped(root, directory)).toBe(1);
+    write(tests, { 'more/orders.test.ts': order('test.skip') });
+    expect(await skipped(root, directory)).toBe(2);
+  });
+
+  it('has an edit that keeps the size and the modification time of the file', async () => {
+    const root = makeTempDir('ti-mcp-stale-times-');
+    const file = path.join(root, 'orders.test.ts');
+    writeFileSync(file, order('test.only'));
+    expect(await skipped(root)).toBe(0);
+    const { atime, mtime, size } = statSync(file);
+    writeFileSync(file, order('test.skip'));
+    utimesSync(file, atime, mtime);
+    expect(statSync(file).size).toBe(size);
+    expect(await skipped(root)).toBe(1);
+  });
+
+  it('has an edit that git was told not to report', async () => {
+    const root = repository({ 'package.json': manifest, 'tests/orders.test.ts': order('test') });
+    git(['update-index', '--assume-unchanged', 'tests/orders.test.ts'], root);
+    expect(await skipped(root)).toBe(0);
+    write(root, { 'tests/orders.test.ts': order('test.skip') });
+    expect(await skipped(root)).toBe(1);
+  });
+
+  it('has the edit of a helper outside the scanned folder', async () => {
+    const root = makeTempDir('ti-mcp-stale-helper-');
+    write(root, {
+      'shared/fees.ts': 'export const makerFee = () => 0.001;\n',
+      'web/fees.test.ts': `import { expect, test } from 'vitest';
+import { makerFee } from '../shared/fees.ts';
+test('charges the maker fee', () => { expect(makerFee()).toBe(0.001); });
+`,
+    });
+    const hash = async () => {
+      const config = { root, framework: 'vitest' as const, patterns: ['*.test.ts'] };
+      return (await scanWorkspaceProject(config, { directory: 'web' })).inventories[0]?.tests[0]?.dependencyHash;
+    };
+    const first = await hash();
+    write(root, { 'shared/fees.ts': 'export const makerFee = () => 0.002;\n' });
+    expect(await hash()).not.toBe(first);
+  });
+
+  it('has the runner version that was installed after the first scan', async () => {
+    const root = repository({
+      'package.json': manifest,
+      '.gitignore': 'node_modules\n',
+      'tests/orders.test.ts': order('test'),
+    });
+    const version = async () =>
+      (await scanWorkspaceProject({ root, framework: 'vitest', patterns: ['**/*.test.ts'] }, {})).inventories[0]
+        ?.frameworkVersion;
+    expect(await version()).toBe('3.0.0');
+    write(root, { 'node_modules/vitest/package.json': JSON.stringify({ name: 'vitest', version: '3.2.4' }) });
+    expect(await version()).toBe('3.2.4');
+  });
+
+  it('is refused once a scanned file is replaced by a link out of the project', async () => {
+    const work = makeTempDir('ti-mcp-stale-link-');
+    const root = path.join(work, 'desk');
+    write(work, { 'vault/orders.test.ts': order('test'), 'desk/tests/orders.test.ts': order('test') });
+    expect(await skipped(root)).toBe(0);
+    renameSync(path.join(root, 'tests'), path.join(work, 'old-tests'));
+    symlinkSync(path.join(work, 'vault'), path.join(root, 'tests'), 'junction');
+    await expect(skipped(root)).rejects.toThrow('outside the project');
+  });
+
+  it('looks at every file when git cannot read its index', async () => {
+    const root = repository({ 'package.json': manifest, 'tests/orders.test.ts': order('test') });
+    writeFileSync(path.join(root, '.git/index'), 'not an index');
+    expect(await skipped(root)).toBe(0);
+    write(root, { 'tests/orders.test.ts': order('test.skip') });
+    expect(await skipped(root)).toBe(1);
+  });
+
+  it('is reused after an edit in a repository outside the scanned folder that no test imports', async () => {
+    const root = repository({ 'web/package.json': manifest, 'web/orders.test.ts': order('test') });
+    write(root, { 'vendor/pricing/README.md': 'Pricing models' });
+    git(['init', '-b', 'main'], path.join(root, 'vendor/pricing'));
+    const first = await workspaceFingerprint(path.join(root, 'web'));
+    write(root, { 'vendor/pricing/README.md': 'Pricing models and their inputs' });
+    expect(await workspaceFingerprint(path.join(root, 'web'))).toBe(first);
+  });
+
+  it('is not reused for a folder that is gone by now', async () => {
+    const root = makeTempDir('ti-mcp-stale-gone-');
+    const before = await workspaceFingerprint(root);
+    rmSync(root, { recursive: true });
+    expect(await workspaceFingerprint(root)).not.toBe(before);
+  });
+
+  it('does not keep an answer when a file it was read from changed meanwhile', async () => {
+    const root = makeTempDir('ti-mcp-stale-meanwhile-');
+    const file = path.join(root, 'orders.test.ts');
+    const cache = new CheckedCache<string>();
+    const startedAt = Date.now() - 1_000;
+    writeFileSync(file, order('test'));
+    await cache.set('orders', 'read before the edit', [file], startedAt);
+    expect(await cache.get('orders')).toBeUndefined();
+    await cache.set('orders', 'read after the edit', [file], Date.now() + 1_000);
+    expect(await cache.get('orders')).toBe('read after the edit');
   });
 });

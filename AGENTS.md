@@ -17,12 +17,16 @@ Notes for coding agents working in this repository. People should read CONTRIBUT
 
 ## Layout
 
-- `src/server.ts`: the six unified workspace-first tools (`test_summary`, `find_tests`, `get_tests`,
-  `scan_diagnostics`, `diff_tests`, `get_run_commands`), their descriptions and the server's instructions.
-- `src/project.ts` and `src/git-diff.ts`: workspace and git-diff execution, plus the boundary checks that keep
-  `directory`, `patterns`, test files, configs and dependencies inside the project.
-- `src/cache.ts`: short-TTL in-memory LRU cache and live git/filesystem workspace fingerprinting.
-- `src/saved-inventory.ts`: bounded, root-contained reader for saved single-runner and workspace JSON scans.
+- `src/server.ts`: the seven unified workspace-first tools (`test_summary`, `find_tests`, `get_tests`,
+  `scan_diagnostics`, `diff_tests`, `get_run_commands`, `audit_tests`), their descriptions and the server's instructions.
+- `src/project.ts` and `src/git-diff.ts`: workspace, audit and git-diff execution, package-manager lockfile detection,
+  plus the boundary checks that keep `directory`, `patterns`, test files, uncollected files, configs and dependencies
+  inside the project.
+- `src/client-root.ts`: the project when the start command names none, from the client's `roots/list`.
+- `src/cache.ts`: in-memory LRU caches, and the fingerprints of the files on disk that every call checks before an
+  answer is reused. A file a scan reads and the fingerprint misses means stale answers for minutes.
+- `src/saved-inventory.ts`: bounded, root-contained reader and cached comparer for saved single-runner and workspace
+  JSON scans.
 - `src/page.ts`: pages, cursors and the size limit of an answer. `src/schema.ts`: compact structural output schemas
   from test-inventory's `schema/v1.json` and `schema/diff-v1.json`.
 - `src/command-line.ts` and `src/bin.ts`: the start command.

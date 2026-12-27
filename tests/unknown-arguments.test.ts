@@ -9,6 +9,7 @@ describe.each(['2026-07-28', '2025-11-25'] as const)('%s unknown tool arguments'
     ['scan_diagnostics', {}],
     ['diff_tests', { baseRef: 'HEAD' }],
     ['get_run_commands', { related: ['tests/login.spec.ts'] }],
+    ['audit_tests', {}],
   ] as const)('refuses unrecognized keys in %s before running it', async (name, args) => {
     const connection = await connect(tradingWeb, era);
     try {

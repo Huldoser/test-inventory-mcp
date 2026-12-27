@@ -126,6 +126,7 @@ export async function toolDocs(): Promise<string> {
       scan_diagnostics: { levels: ['error'], limit: 2 },
       diff_tests: { baseRef: 'HEAD', limit: 1 },
       get_run_commands: { related: ['tests/login.spec.ts'] },
+      audit_tests: { maxPerCategory: 2 },
     };
     const lines = [
       '# MCP tool reference',
@@ -140,8 +141,8 @@ export async function toolDocs(): Promise<string> {
       '',
       '## Shared behavior',
       '',
-      '- All six tools are workspace-first by default: when `--framework` was not pinned at startup and neither `framework` nor `frameworks` is passed, each call discovers every supported runner in `directory` and reconciles overlapping files.',
-      '- Recent workspace scans and git diffs reuse a short-TTL in-memory LRU cache keyed by file and git-status fingerprints so pagination and chained tool calls avoid redundant scans while invalidating immediately on any file edit, creation or deletion.',
+      '- All seven tools are workspace-first by default: when `--framework` was not pinned at startup and neither `framework` nor `frameworks` is passed, each call discovers every supported runner in `directory` and reconciles overlapping files.',
+      '- Scans and diffs are kept in memory for up to five minutes, so pagination and chained tool calls do not scan again. Each call first checks the files on disk, including those git ignores, and scans again after an edit.',
       '- Input objects reject unknown keys. Keep the other arguments unchanged when passing nextCursor back as cursor.',
       '- A null nextCursor ends pagination. get_tests uses remaining ids instead of a cursor when a response is full.',
       '- directory and related paths are relative to the configured server root. patterns and diagnostic path are relative to directory; narrowing directory does not change the base of related.',
@@ -153,6 +154,7 @@ export async function toolDocs(): Promise<string> {
     const since: Record<string, string> = {
       get_run_commands: '0.12.0',
       diff_tests: '0.19.0',
+      audit_tests: '0.21.0',
     };
     for (const tool of tools as Tool[]) {
       const args = requests[tool.name];

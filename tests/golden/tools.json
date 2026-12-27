@@ -91,6 +91,17 @@
           "minimum": 1,
           "type": "integer"
         },
+        "packageManager": {
+          "description": "What runs the runner. Default \"auto\": by the nearest lockfile up to root, else \"npm\".",
+          "enum": [
+            "auto",
+            "npm",
+            "pnpm",
+            "yarn",
+            "bun"
+          ],
+          "type": "string"
+        },
         "patterns": {
           "description": "Test file globs relative to `directory`.",
           "items": {
@@ -123,6 +134,10 @@
           },
           "minItems": 1,
           "type": "array"
+        },
+        "strictRelated": {
+          "description": "Exclude `hasUnfollowedDependencies` fallback matches from `related`.",
+          "type": "boolean"
         },
         "tags": {
           "description": "Match any of these tags (e.g. [\"@smoke\"]).",
@@ -564,6 +579,10 @@
           "minLength": 1,
           "type": "string"
         },
+        "emptyBody": {
+          "description": "Keep tests with an empty body (`hasEmptyBody`).",
+          "type": "boolean"
+        },
         "expandCases": {
           "description": "Expand `.each`/`.for` and loops into per-case records (changes ids).",
           "type": "boolean"
@@ -696,6 +715,14 @@
           "minLength": 1,
           "type": "string"
         },
+        "hasFixedWaits": {
+          "description": "Keep tests with fixed waits of a known or a computed length.",
+          "type": "boolean"
+        },
+        "ineffective": {
+          "description": "Keep tests whose `ineffectiveAssertionCount` is above 0.",
+          "type": "boolean"
+        },
         "limit": {
           "default": 50,
           "description": "Max items per page.",
@@ -748,6 +775,10 @@
           "minItems": 1,
           "type": "array"
         },
+        "strictRelated": {
+          "description": "Exclude `hasUnfollowedDependencies` fallback matches from `related`.",
+          "type": "boolean"
+        },
         "tags": {
           "description": "Match any of these tags (e.g. [\"@smoke\"]).",
           "items": {
@@ -766,8 +797,20 @@
           "minItems": 1,
           "type": "array"
         },
+        "unawaited": {
+          "description": "Keep tests whose `unawaitedAssertionCount` is above 0.",
+          "type": "boolean"
+        },
         "unconditional": {
           "description": "Keep tests with unconditional state.",
+          "type": "boolean"
+        },
+        "vacuous": {
+          "description": "Keep tests whose `vacuousAssertionCount` is above 0.",
+          "type": "boolean"
+        },
+        "withoutAssertions": {
+          "description": "Keep active non-type/benchmark non-empty tests without recognized assertions.",
           "type": "boolean"
         },
         "withoutReason": {
@@ -2099,7 +2142,7 @@
       "readOnlyHint": true,
       "title": "Diff tests"
     },
-    "description": "Compares tests across git revisions (`baseRef`, optional `headRef`) or two saved JSON scans (`before`, `after` — single-runner or workspace) without running tests. Omitting `headRef` or passing \"WORKTREE\" compares `baseRef` against the live uncommitted working tree (`includesWorkingTree: true`). Catches added, removed, renamed, moved, `newlySkipped` and `assertionsWeakened` tests across runners. `assertionsWeakened` means the test checks less than before; merging assertions or moving them to another test is not reported.",
+    "description": "Compares tests across git revisions (`baseRef`, optional `headRef` or `staged: true`) or two saved JSON scans (`before`, `after` — single-runner or workspace) without running tests. Omitting `headRef` or passing \"WORKTREE\" compares `baseRef` against the live uncommitted working tree (`includesWorkingTree: true`). `findings` are the changes that can hide a failure; `changes` pages every added, removed, renamed, moved, `newlySkipped` and `assertionsWeakened` test with the fields a review needs (get_tests has the rest). `assertionsWeakened` means the test checks less than before; merging assertions or moving them to another test is not reported.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -2197,6 +2240,10 @@
           "minItems": 1,
           "type": "array"
         },
+        "staged": {
+          "description": "Compare `baseRef` against staged git index changes; do not combine with `headRef`.",
+          "type": "boolean"
+        },
         "testPackages": {
           "description": "Extra packages exporting test/assertion functions.",
           "items": {
@@ -2232,7 +2279,7 @@
           "type": "string"
         },
         "ChangeTestRecord": {
-          "additionalProperties": true,
+          "additionalProperties": false,
           "properties": {
             "assertionCount": {
               "type": "integer"
@@ -2252,8 +2299,24 @@
             "dependencyHash": {
               "type": "string"
             },
+            "fixedWaits": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/FixedWaits"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "fullName": {
               "type": "string"
+            },
+            "hasAssertionCall": {
+              "type": [
+                "boolean",
+                "null"
+              ]
             },
             "id": {
               "type": "string"
@@ -2272,6 +2335,12 @@
             },
             "relativeFilePath": {
               "type": "string"
+            },
+            "specificAssertions": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             },
             "state": {
               "$ref": "#/definitions/TestState"
@@ -2303,11 +2372,48 @@
             "tags",
             "bodyHash",
             "dependencyHash",
+            "hasAssertionCall",
             "assertionCount",
             "weakAssertionCount",
             "vacuousAssertionCount",
             "unawaitedAssertionCount",
-            "ineffectiveAssertionCount"
+            "ineffectiveAssertionCount",
+            "specificAssertions",
+            "fixedWaits"
+          ],
+          "type": "object"
+        },
+        "DiffFinding": {
+          "additionalProperties": false,
+          "properties": {
+            "category": {
+              "type": "string"
+            },
+            "fullName": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "lineStart": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "relativeFilePath": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "category",
+            "relativeFilePath",
+            "lineStart",
+            "fullName",
+            "message"
           ],
           "type": "object"
         },
@@ -2398,6 +2504,33 @@
             "metadataChanged",
             "changed",
             "unchanged"
+          ],
+          "type": "object"
+        },
+        "FixedWaits": {
+          "properties": {
+            "hasNonLiteral": {
+              "type": "boolean"
+            },
+            "hasVariableCount": {
+              "type": "boolean"
+            },
+            "perTestMs": {
+              "type": "number"
+            },
+            "sharedHookMs": {
+              "type": "number"
+            },
+            "traversalLimited": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "perTestMs",
+            "sharedHookMs",
+            "hasNonLiteral",
+            "hasVariableCount",
+            "traversalLimited"
           ],
           "type": "object"
         },
@@ -2542,11 +2675,23 @@
           "type": "string"
         },
         "changes": {
-          "description": "One page of test changes stamped with `framework`.",
+          "description": "One page of concise test changes stamped with `framework`.",
           "items": {
             "$ref": "#/definitions/StampedTestChange"
           },
           "type": "array"
+        },
+        "findings": {
+          "description": "Changes that can hide a failure, tests first; the same on every page.",
+          "items": {
+            "$ref": "#/definitions/DiffFinding"
+          },
+          "type": "array"
+        },
+        "findingsTotal": {
+          "description": "Total findings; more than `findings` holds when they would not fit.",
+          "minimum": 0,
+          "type": "integer"
         },
         "frameworks": {
           "description": "Canonical list of runners present in either side of the comparison.",
@@ -2567,7 +2712,7 @@
           "type": "boolean"
         },
         "headCommit": {
-          "description": "Resolved 40-character git SHA of `headRef`, or null for the working tree or saved JSON files.",
+          "description": "Resolved 40-character git SHA of `headRef`, or null for the working tree, staged index or saved JSON files.",
           "type": [
             "string",
             "null"
@@ -2625,6 +2770,8 @@
         "hashesComparable",
         "summary",
         "runners",
+        "findings",
+        "findingsTotal",
         "guardrails",
         "warnings",
         "changes",
@@ -2667,6 +2814,10 @@
           "description": "Subdirectory relative to root. Default: root.",
           "minLength": 1,
           "type": "string"
+        },
+        "emptyBody": {
+          "description": "Keep tests with an empty body (`hasEmptyBody`).",
+          "type": "boolean"
         },
         "expandCases": {
           "description": "Expand `.each`/`.for` and loops into per-case records (changes ids).",
@@ -2711,6 +2862,14 @@
           "minLength": 1,
           "type": "string"
         },
+        "hasFixedWaits": {
+          "description": "Keep tests with fixed waits of a known or a computed length.",
+          "type": "boolean"
+        },
+        "ineffective": {
+          "description": "Keep tests whose `ineffectiveAssertionCount` is above 0.",
+          "type": "boolean"
+        },
         "limit": {
           "default": 50,
           "description": "Max items per page.",
@@ -2721,6 +2880,17 @@
         "only": {
           "description": "Keep `.only`-focused tests.",
           "type": "boolean"
+        },
+        "packageManager": {
+          "description": "What runs the runner. Default \"auto\": by the nearest lockfile up to root, else \"npm\".",
+          "enum": [
+            "auto",
+            "npm",
+            "pnpm",
+            "yarn",
+            "bun"
+          ],
+          "type": "string"
         },
         "patterns": {
           "description": "Test file globs relative to `directory`.",
@@ -2764,6 +2934,10 @@
           "minItems": 1,
           "type": "array"
         },
+        "strictRelated": {
+          "description": "Exclude `hasUnfollowedDependencies` fallback matches from `related`.",
+          "type": "boolean"
+        },
         "tags": {
           "description": "Match any of these tags (e.g. [\"@smoke\"]).",
           "items": {
@@ -2782,8 +2956,20 @@
           "minItems": 1,
           "type": "array"
         },
+        "unawaited": {
+          "description": "Keep tests whose `unawaitedAssertionCount` is above 0.",
+          "type": "boolean"
+        },
         "unconditional": {
           "description": "Keep tests with unconditional state.",
+          "type": "boolean"
+        },
+        "vacuous": {
+          "description": "Keep tests whose `vacuousAssertionCount` is above 0.",
+          "type": "boolean"
+        },
+        "withoutAssertions": {
+          "description": "Keep active non-type/benchmark non-empty tests without recognized assertions.",
           "type": "boolean"
         },
         "withoutReason": {
@@ -2908,5 +3094,597 @@
       "type": "object"
     },
     "title": "Get test run commands"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Audit tests"
+    },
+    "description": "Runs a zero-execution test suite health scorecard across workspace runners and uncollected candidate test files on disk without running tests. Reports category `counts`, `fixedWaitsSummary` and bounded `findings` for uncollected/unknown files, `.only`, vacuous/unawaited/ineffective assertions, empty or assertionless active tests, disabled tests, fixed waits and scan errors.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "assertionHelpers": {
+          "description": "Custom assertion helper names (e.g. [\"assertOrderFilled\"]).",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "categories": {
+          "description": "Include findings only for these categories (`counts` always covers all categories).",
+          "items": {
+            "enum": [
+              "uncollected",
+              "unknown",
+              "focused",
+              "unawaited",
+              "vacuous",
+              "ineffective",
+              "empty",
+              "no-assertions",
+              "skipped",
+              "skipped-without-reason",
+              "fixed-waits",
+              "scan-errors"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "directory": {
+          "description": "Subdirectory relative to root. Default: root.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "expandCases": {
+          "description": "Expand `.each`/`.for` and loops into per-case records (changes ids).",
+          "type": "boolean"
+        },
+        "framework": {
+          "description": "Single runner; omit to discover all runners.",
+          "enum": [
+            "playwright",
+            "vitest",
+            "jest",
+            "mocha",
+            "jasmine",
+            "cypress",
+            "webdriverio",
+            "node",
+            "bun"
+          ],
+          "type": "string"
+        },
+        "frameworks": {
+          "description": "Explicit runners; do not combine with `framework`.",
+          "items": {
+            "enum": [
+              "playwright",
+              "vitest",
+              "jest",
+              "mocha",
+              "jasmine",
+              "cypress",
+              "webdriverio",
+              "node",
+              "bun"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "maxPerCategory": {
+          "default": 25,
+          "description": "Max findings returned per category (bounded by response size limit).",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "patterns": {
+          "description": "Test file globs relative to `directory`.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "testPackages": {
+          "description": "Extra packages exporting test/assertion functions.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "name": "audit_tests",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "AuditCategory": {
+          "enum": [
+            "uncollected",
+            "unknown",
+            "focused",
+            "unawaited",
+            "vacuous",
+            "ineffective",
+            "empty",
+            "no-assertions",
+            "skipped",
+            "skipped-without-reason",
+            "fixed-waits",
+            "scan-errors"
+          ],
+          "type": "string"
+        },
+        "AuditCounts": {
+          "additionalProperties": false,
+          "properties": {
+            "empty": {
+              "type": "integer"
+            },
+            "fixed-waits": {
+              "type": "integer"
+            },
+            "focused": {
+              "type": "integer"
+            },
+            "ineffective": {
+              "type": "integer"
+            },
+            "no-assertions": {
+              "type": "integer"
+            },
+            "scan-errors": {
+              "type": "integer"
+            },
+            "skipped": {
+              "type": "integer"
+            },
+            "skipped-without-reason": {
+              "type": "integer"
+            },
+            "unawaited": {
+              "type": "integer"
+            },
+            "uncollected": {
+              "type": "integer"
+            },
+            "unknown": {
+              "type": "integer"
+            },
+            "vacuous": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "uncollected",
+            "unknown",
+            "focused",
+            "unawaited",
+            "vacuous",
+            "ineffective",
+            "empty",
+            "no-assertions",
+            "skipped",
+            "skipped-without-reason",
+            "fixed-waits",
+            "scan-errors"
+          ],
+          "type": "object"
+        },
+        "AuditFindings": {
+          "additionalProperties": false,
+          "properties": {
+            "empty": {
+              "items": {
+                "$ref": "#/definitions/AuditTestFinding"
+              },
+              "type": "array"
+            },
+            "fixed-waits": {
+              "items": {
+                "$ref": "#/definitions/AuditTestFinding"
+              },
+              "type": "array"
+            },
+            "focused": {
+              "items": {
+                "$ref": "#/definitions/AuditTestFinding"
+              },
+              "type": "array"
+            },
+            "ineffective": {
+              "items": {
+                "$ref": "#/definitions/AuditTestFinding"
+              },
+              "type": "array"
+            },
+            "no-assertions": {
+              "items": {
+                "$ref": "#/definitions/AuditTestFinding"
+              },
+              "type": "array"
+            },
+            "scan-errors": {
+              "items": {
+                "$ref": "#/definitions/StampedDiagnostic"
+              },
+              "type": "array"
+            },
+            "skipped": {
+              "items": {
+                "$ref": "#/definitions/AuditTestFinding"
+              },
+              "type": "array"
+            },
+            "skipped-without-reason": {
+              "items": {
+                "$ref": "#/definitions/AuditTestFinding"
+              },
+              "type": "array"
+            },
+            "unawaited": {
+              "items": {
+                "$ref": "#/definitions/AuditTestFinding"
+              },
+              "type": "array"
+            },
+            "uncollected": {
+              "items": {
+                "$ref": "#/definitions/AuditUncollectedFile"
+              },
+              "type": "array"
+            },
+            "unknown": {
+              "items": {
+                "$ref": "#/definitions/AuditUncollectedFile"
+              },
+              "type": "array"
+            },
+            "vacuous": {
+              "items": {
+                "$ref": "#/definitions/AuditTestFinding"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "uncollected",
+            "unknown",
+            "focused",
+            "unawaited",
+            "vacuous",
+            "ineffective",
+            "empty",
+            "no-assertions",
+            "skipped",
+            "skipped-without-reason",
+            "fixed-waits",
+            "scan-errors"
+          ],
+          "type": "object"
+        },
+        "AuditFixedWaitsSummary": {
+          "additionalProperties": false,
+          "properties": {
+            "testCount": {
+              "type": "integer"
+            },
+            "totalPerTestMs": {
+              "type": "number"
+            },
+            "totalSharedHookMs": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "testCount",
+            "totalPerTestMs",
+            "totalSharedHookMs"
+          ],
+          "type": "object"
+        },
+        "AuditTestFinding": {
+          "additionalProperties": false,
+          "properties": {
+            "detail": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "framework": {
+              "$ref": "#/definitions/Framework"
+            },
+            "fullName": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "lineStart": {
+              "type": "integer"
+            },
+            "relativeFilePath": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "framework",
+            "id",
+            "relativeFilePath",
+            "lineStart",
+            "fullName",
+            "detail"
+          ],
+          "type": "object"
+        },
+        "AuditUncollectedFile": {
+          "additionalProperties": false,
+          "properties": {
+            "relativeFilePath": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "relativeFilePath"
+          ],
+          "type": "object"
+        },
+        "DiagnosticCode": {
+          "type": "string"
+        },
+        "DiagnosticLevel": {
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "Framework": {
+          "enum": [
+            "playwright",
+            "vitest",
+            "jest",
+            "mocha",
+            "jasmine",
+            "cypress",
+            "webdriverio",
+            "node",
+            "bun"
+          ],
+          "type": "string"
+        },
+        "StampedDiagnostic": {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "$ref": "#/definitions/DiagnosticCode"
+            },
+            "columnStart": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "framework": {
+              "$ref": "#/definitions/Framework"
+            },
+            "level": {
+              "$ref": "#/definitions/DiagnosticLevel"
+            },
+            "lineStart": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "relativeFilePath": {
+              "type": "string"
+            },
+            "source": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "testId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "framework",
+            "code",
+            "level",
+            "message",
+            "relativeFilePath",
+            "lineStart",
+            "columnStart",
+            "testId",
+            "source"
+          ],
+          "type": "object"
+        },
+        "Summary": {
+          "properties": {
+            "activeCount": {
+              "type": "integer"
+            },
+            "annotationCounts": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "benchmarkCount": {
+              "type": "integer"
+            },
+            "conditionalCount": {
+              "type": "integer"
+            },
+            "diagnosticCount": {
+              "type": "integer"
+            },
+            "expectedToFailCount": {
+              "type": "integer"
+            },
+            "fileCount": {
+              "type": "integer"
+            },
+            "fixmeCount": {
+              "type": "integer"
+            },
+            "inConditionCount": {
+              "type": "integer"
+            },
+            "inFunctionCount": {
+              "type": "integer"
+            },
+            "inLoopCount": {
+              "type": "integer"
+            },
+            "notLoadedCount": {
+              "type": "integer"
+            },
+            "onlyCount": {
+              "type": "integer"
+            },
+            "parallelCount": {
+              "type": "integer"
+            },
+            "parameterizedCount": {
+              "type": "integer"
+            },
+            "serialCount": {
+              "type": "integer"
+            },
+            "skipCount": {
+              "type": "integer"
+            },
+            "suiteCount": {
+              "type": "integer"
+            },
+            "tagCounts": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "testCount": {
+              "type": "integer"
+            },
+            "todoCount": {
+              "type": "integer"
+            },
+            "typeTestCount": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "fileCount",
+            "suiteCount",
+            "testCount",
+            "activeCount",
+            "skipCount",
+            "fixmeCount",
+            "todoCount",
+            "expectedToFailCount",
+            "notLoadedCount",
+            "onlyCount",
+            "conditionalCount",
+            "parallelCount",
+            "serialCount",
+            "parameterizedCount",
+            "inLoopCount",
+            "inConditionCount",
+            "inFunctionCount",
+            "typeTestCount",
+            "benchmarkCount",
+            "diagnosticCount",
+            "tagCounts",
+            "annotationCounts"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "counts": {
+          "$ref": "#/definitions/AuditCounts",
+          "description": "Total findings per audit category across the workspace."
+        },
+        "findings": {
+          "$ref": "#/definitions/AuditFindings",
+          "description": "Bounded findings per category (`[]` for unselected or zero-count categories)."
+        },
+        "fixedWaitsSummary": {
+          "$ref": "#/definitions/AuditFixedWaitsSummary",
+          "description": "Totals of hardcoded per-test and shared-hook wait durations across the workspace."
+        },
+        "frameworks": {
+          "description": "Scanned runners in canonical order.",
+          "items": {
+            "$ref": "#/definitions/Framework"
+          },
+          "type": "array"
+        },
+        "hint": {
+          "description": "Next-step guidance when applicable.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scanErrors": {
+          "description": "Error-level scan diagnostics; tests may be missing when nonzero.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "summary": {
+          "$ref": "#/definitions/Summary",
+          "description": "Combined counts over scanned tests across workspace runners."
+        },
+        "truncatedCategories": {
+          "description": "Selected categories whose `findings` list was capped.",
+          "items": {
+            "$ref": "#/definitions/AuditCategory"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "frameworks",
+        "summary",
+        "counts",
+        "fixedWaitsSummary",
+        "findings",
+        "truncatedCategories",
+        "scanErrors",
+        "hint"
+      ],
+      "type": "object"
+    },
+    "title": "Audit tests"
   }
 ]

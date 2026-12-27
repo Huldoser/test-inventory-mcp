@@ -12,11 +12,13 @@ Report it privately through
 not in a public issue. Say which version is affected and how to reproduce it: the client, the tool call and the files
 it read.
 
-The server talks to its client over standard input and output only. It reads test files, configs, supported imports,
-data dependencies and saved inventories. Tool arguments must stay within the configured project, and scan answers
-are refused when their test files, configs or dependencies resolve outside it. A linked file may be read before the
-answer is refused: this validation is not a filesystem sandbox. Use operating-system isolation when a project needs
-a stronger read boundary.
+The server talks to its client over standard input and output only. When the start command names no project, the
+first local folder the client has open becomes the project; `--root` or `CLAUDE_PROJECT_DIR` pins it. It reads test
+files, configs, supported imports, data dependencies, uncollected candidate test files and saved inventories. Tool
+arguments must stay within the configured project, and scan, audit and working-tree diff answers are refused when
+their test files, uncollected files, configs or dependencies resolve outside it. A linked file may be read before the
+answer is refused: this validation is not a filesystem sandbox. Use operating-system isolation when a project needs a
+stronger read boundary.
 
 A tool call that bypasses those argument or answer checks, runs project code, writes a file, opens a network
 connection or puts anything other than MCP messages on standard output is a vulnerability. So is a problem in a

@@ -1,3 +1,5 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   filterInventory,
@@ -5,10 +7,12 @@ import {
   type ConfigRecord,
   type Diagnostic,
   type Framework,
+  type Summary,
   type TestRecord,
 } from 'test-inventory';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { INSTRUCTIONS, type StampedDiagnostic, type StampedTestRecord } from '../src/server.ts';
+import { INSTRUCTIONS, type AuditFindingsMap, type StampedDiagnostic, type StampedTestRecord } from '../src/server.ts';
+import type { AuditCategory } from '../src/schema.ts';
 import { call, callError, connect, tradingWeb, type Connection, type Era } from './helpers.ts';
 
 interface FoundTests {
@@ -34,7 +38,7 @@ describe.each(['2026-07-28', '2025-11-25'] as Era[])('a client of the %s revisio
   });
   afterEach(() => connection.close());
 
-  it('gets the six tools, read-only, as recorded in tests/golden/tools.json', async () => {
+  it('gets the seven tools, read-only, as recorded in tests/golden/tools.json', async () => {
     const { tools } = await connection.client.listTools();
     expect(tools.map((tool) => tool.name)).toEqual([
       'test_summary',
@@ -43,6 +47,7 @@ describe.each(['2026-07-28', '2025-11-25'] as Era[])('a client of the %s revisio
       'scan_diagnostics',
       'diff_tests',
       'get_run_commands',
+      'audit_tests',
     ]);
     for (const tool of tools) {
       expect(tool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: false });
@@ -588,5 +593,211 @@ describe('a server started without test files', () => {
     });
     expect(await call(connection.client, 'scan_diagnostics', args)).toMatchObject({ hint });
     expect(await call(connection.client, 'get_run_commands', args)).toMatchObject({ commands: [], hint });
+    expect(await call(connection.client, 'audit_tests', args)).toMatchObject({ hint });
+  });
+});
+
+interface AuditTestsAnswer {
+  frameworks: Framework[];
+  summary: Summary;
+  counts: Record<AuditCategory, number>;
+  fixedWaitsSummary: {
+    testCount: number;
+    totalPerTestMs: number;
+    totalSharedHookMs: number;
+  };
+  findings: AuditFindingsMap;
+  truncatedCategories: AuditCategory[];
+  scanErrors: number;
+  hint: string | null;
+}
+
+describe('audit_tests and quality/strictness filters', () => {
+  const tempDirs: string[] = [];
+  const makeTempDir = (prefix: string): string => {
+    const dir = realpathSync.native(mkdtempSync(path.join(tmpdir(), prefix)));
+    tempDirs.push(dir);
+    return dir;
+  };
+
+  afterEach(() => {
+    while (tempDirs.length > 0) rmSync(tempDirs.pop() as string, { recursive: true, force: true });
+  });
+
+  it('audits all 12 categories, stamps scan-errors, skips disk uncollected search with patterns, and filters quality flags', async () => {
+    const root = makeTempDir('ti-mcp-audit-');
+    mkdirSync(path.join(root, 'tests'), { recursive: true });
+    mkdirSync(path.join(root, 'orphan'), { recursive: true });
+    mkdirSync(path.join(root, 'packages/mystery/tests'), { recursive: true });
+    writeFileSync(path.join(root, 'package.json'), JSON.stringify({ devDependencies: { vitest: '3.0.0' } }));
+    writeFileSync(
+      path.join(root, 'vitest.config.ts'),
+      'export default { test: { include: ["tests/**/*.test.ts"] } };\n',
+    );
+    // Uncollected candidate test file on disk outside vitest.config.ts include.
+    writeFileSync(
+      path.join(root, 'orphan/uncollected-settlement.test.ts'),
+      `import { expect, test } from 'vitest';
+test('settles T+1 equities batch', () => { expect(true).toBe(true); });
+`,
+    );
+    // Subpackage with dynamic config include producing unknownFiles (`unknown` category).
+    writeFileSync(
+      path.join(root, 'packages/mystery/package.json'),
+      JSON.stringify({ name: 'mystery-desk', devDependencies: { vitest: '3.0.0' } }),
+    );
+    writeFileSync(
+      path.join(root, 'packages/mystery/vitest.config.ts'),
+      'const suite = process.env.DESK_SUITE;\nexport default { test: { include: [suite] } };\n',
+    );
+    writeFileSync(
+      path.join(root, 'packages/mystery/tests/unknown-hedge.test.ts'),
+      `import { expect, test } from 'vitest';
+test('hedges delta exposure', () => { expect(0).toBe(0); });
+`,
+    );
+    // Separate focused file so tests in quality.test.ts stay active instead of becoming `notLoaded` behind `.only`.
+    writeFileSync(
+      path.join(root, 'tests/focused.test.ts'),
+      `import { expect, test } from 'vitest';
+test.only('focuses urgent margin liquidation', () => { expect(marginLevel).toBe(100); });
+`,
+    );
+    // Collected test file exercising vacuous, unawaited, ineffective, empty, no-assertions, skipped, skipped-without-reason, fixed-waits.
+    writeFileSync(
+      path.join(root, 'tests/quality.test.ts'),
+      `import { expect, test } from 'vitest';
+const computeMidpoint = (bid: number, ask: number) => (bid + ask) / 2;
+void computeMidpoint;
+test('checks vacuous literal quote identity', () => { expect(1).toBe(1); });
+test('forgets await on async order rejection', async () => { expect(Promise.reject(new Error('rejected'))).rejects.toThrow(); });
+test('swallows assertion failure inside catch', () => {
+  try {
+    expect(fillPrice).toBe(101);
+  } catch {
+    // swallowed
+  }
+});
+test('leaves order audit callback empty', () => {});
+test('computes venue midpoint without asserting it', () => { const midpoint = 101; return midpoint; });
+test.skip('defers auction close check without reason', () => { expect(1).toBe(1); });
+test('sleeps with hardcoded timeout before fill poll', async () => {
+  await new Promise((resolve) => setTimeout(resolve, 250.5));
+  expect(status).toBe('filled');
+});
+test('sleeps with dynamic retry backoff', async () => {
+  await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+  expect(status).toBe('filled');
+});
+`,
+    );
+    // Broken syntax test file producing an error-level scan diagnostic.
+    writeFileSync(
+      path.join(root, 'tests/broken-syntax.test.ts'),
+      "import { test } from 'vitest';\ntest('fails to parse truncated order ticket', () => {\n",
+    );
+
+    const connection = await connect({ root, framework: null, patterns: [] });
+    try {
+      const report = await call<AuditTestsAnswer>(connection.client, 'audit_tests');
+      expect(report.frameworks).toEqual(['vitest']);
+      expect(report.counts.uncollected).toBe(1);
+      expect(report.counts.unknown).toBe(1);
+      expect(report.counts.focused).toBe(1);
+      expect(report.counts.vacuous).toBeGreaterThanOrEqual(1);
+      expect(report.counts.unawaited).toBe(1);
+      expect(report.counts.ineffective).toBe(1);
+      expect(report.counts.empty).toBe(1);
+      expect(report.counts['no-assertions']).toBe(1);
+      expect(report.counts.skipped).toBe(1);
+      expect(report.counts['skipped-without-reason']).toBe(1);
+      expect(report.counts['fixed-waits']).toBe(2);
+      // The mystery package's config, whose test files can't be told, and the file cut off in the middle of a test.
+      expect(report.counts['scan-errors']).toBe(2);
+      expect(report.findings['scan-errors'].map((item) => [item.code, item.relativeFilePath])).toEqual([
+        ['config-value-unknown', 'packages/mystery/vitest.config.ts'],
+        ['parse-error', 'tests/broken-syntax.test.ts'],
+      ]);
+      expect(report.fixedWaitsSummary).toEqual({
+        testCount: 2,
+        totalPerTestMs: 250.5,
+        totalSharedHookMs: 0,
+      });
+      expect(report.findings.uncollected).toEqual([{ relativeFilePath: 'orphan/uncollected-settlement.test.ts' }]);
+      expect(report.findings.unknown).toEqual([{ relativeFilePath: 'packages/mystery/tests/unknown-hedge.test.ts' }]);
+      expect(report.findings['scan-errors'].map((item) => item.framework)).toEqual(['vitest', 'vitest']);
+      expect(report.truncatedCategories).toEqual([]);
+
+      // Filtering by `categories` populates only requested findings keys while keeping all 12 keys present and full `counts`.
+      const narrowed = await call<AuditTestsAnswer>(connection.client, 'audit_tests', {
+        categories: ['unawaited', 'fixed-waits'],
+        maxPerCategory: 1,
+      });
+      expect(narrowed.counts.focused).toBe(1);
+      expect(narrowed.findings.focused).toEqual([]);
+      expect(narrowed.findings.unawaited).toHaveLength(1);
+      expect(narrowed.findings['fixed-waits']).toHaveLength(1);
+      expect(narrowed.truncatedCategories).toEqual(['fixed-waits']);
+      expect(narrowed.hint).toContain('truncated: fixed-waits');
+
+      // Explicit `patterns` skips disk uncollected/unknown search just as `auditWorkspace` does.
+      const withPatterns = await call<AuditTestsAnswer>(connection.client, 'audit_tests', {
+        framework: 'vitest',
+        patterns: ['tests/quality.test.ts'],
+      });
+      expect(withPatterns.counts.uncollected).toBe(0);
+      expect(withPatterns.counts.unknown).toBe(0);
+
+      // Quality boolean filters on `find_tests` match exact predicates.
+      const findMatchingNames = async (filter: Record<string, unknown>) =>
+        (
+          await call<FoundTests>(connection.client, 'find_tests', {
+            framework: 'vitest',
+            patterns: ['tests/quality.test.ts'],
+            ...filter,
+          })
+        ).tests.map((item) => item.fullName);
+
+      expect(await findMatchingNames({ unawaited: true })).toEqual(['forgets await on async order rejection']);
+      expect(await findMatchingNames({ ineffective: true })).toEqual(['swallows assertion failure inside catch']);
+      expect(await findMatchingNames({ emptyBody: true })).toEqual(['leaves order audit callback empty']);
+      expect(await findMatchingNames({ withoutAssertions: true })).toEqual([
+        'computes venue midpoint without asserting it',
+      ]);
+      expect(await findMatchingNames({ hasFixedWaits: true })).toEqual([
+        'sleeps with hardcoded timeout before fill poll',
+        'sleeps with dynamic retry backoff',
+      ]);
+      expect(await findMatchingNames({ vacuous: true })).toContain('checks vacuous literal quote identity');
+    } finally {
+      await connection.close();
+    }
+  });
+
+  it('caps audit_tests findings below MAX_CHARACTERS when large findings would overflow the response size limit', async () => {
+    const root = makeTempDir('ti-mcp-audit-large-');
+    mkdirSync(path.join(root, 'tests'), { recursive: true });
+    writeFileSync(path.join(root, 'package.json'), JSON.stringify({ devDependencies: { vitest: '3.0.0' } }));
+    writeFileSync(
+      path.join(root, 'vitest.config.ts'),
+      'export default { test: { include: ["tests/**/*.test.ts"] } };\n',
+    );
+    const hugeTests = Array.from({ length: 80 }, (_, index) => {
+      const pad = 'portfolio-rebalance-leg-'.repeat(15);
+      return `test.skip('defers rebalance leg ${index} ${pad}', () => {});`;
+    }).join('\n');
+    writeFileSync(path.join(root, 'tests/rebalance.test.ts'), `import { test } from 'vitest';\n${hugeTests}\n`);
+
+    const connection = await connect({ root, framework: null, patterns: [] });
+    try {
+      const report = await call<AuditTestsAnswer>(connection.client, 'audit_tests', { maxPerCategory: 80 });
+      expect(JSON.stringify(report).length).toBeLessThanOrEqual(30_000);
+      expect(report.counts.skipped).toBe(80);
+      expect(report.findings.skipped.length).toBeLessThan(80);
+      expect(report.findings.skipped.length).toBeGreaterThan(0);
+      expect(report.truncatedCategories).toContain('skipped');
+    } finally {
+      await connection.close();
+    }
   });
 });

@@ -1,7 +1,15 @@
+import { existsSync } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { scanWorkspace, type Framework, type WorkspaceInventory } from 'test-inventory';
-import { DEFAULT_CACHE_LIMIT, DEFAULT_CACHE_TTL_MS, stableKey, TtlLruCache, workspaceFingerprint } from './cache.ts';
+import {
+  buildAuditReport,
+  scanWorkspace,
+  type AuditReport,
+  type Framework,
+  type PackageManager,
+  type WorkspaceInventory,
+} from 'test-inventory';
+import { CheckedCache, stableKey, workspaceFingerprint } from './cache.ts';
 
 /** What the server was started with. Tools scan inside `root` only. */
 export interface ServerConfig {
@@ -11,6 +19,8 @@ export interface ServerConfig {
   framework: Framework | null;
   /** Used when a tool call gives none; without them, the configs choose the test files. */
   patterns: string[];
+  /** False when neither `--root` nor `$CLAUDE_PROJECT_DIR` named `root`, so a folder the client has open replaces it. */
+  explicitRoot?: boolean;
 }
 
 /** The arguments every scan tool takes to choose which directory, runners and files to scan. */
@@ -24,7 +34,25 @@ export interface ScanArguments {
   assertionHelpers?: string[];
 }
 
-const scanCache = new TtlLruCache<WorkspaceInventory>(DEFAULT_CACHE_LIMIT, DEFAULT_CACHE_TTL_MS);
+export interface ResolvedWorkspaceOptions {
+  root: string;
+  frameworks: Framework[] | undefined;
+  patterns: string[] | undefined;
+  expandCases: boolean | undefined;
+  testPackages: string[] | undefined;
+  assertionHelpers: string[] | undefined;
+}
+
+const LOCKFILE_MANAGERS: readonly (readonly [string, PackageManager])[] = [
+  ['pnpm-lock.yaml', 'pnpm'],
+  ['yarn.lock', 'yarn'],
+  ['bun.lock', 'bun'],
+  ['bun.lockb', 'bun'],
+  ['package-lock.json', 'npm'],
+  ['npm-shrinkwrap.json', 'npm'],
+];
+
+const scanCache = new CheckedCache<WorkspaceInventory>();
 
 /** Clears the in-memory workspace scan cache. */
 export function clearScanCache(): void {
@@ -35,6 +63,19 @@ export function clearScanCache(): void {
 export function isInside(root: string, file: string): boolean {
   const relative = path.relative(root, file);
   return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
+/** Detects the project's package manager from lockfiles walking from `scanRoot` up to `projectRoot`. */
+export function detectPackageManager(projectRoot: string, scanRoot: string): PackageManager {
+  let current = scanRoot;
+  for (;;) {
+    for (const [lockfile, manager] of LOCKFILE_MANAGERS) {
+      if (existsSync(path.join(current, lockfile))) return manager;
+    }
+    const parent = path.dirname(current);
+    if (current === projectRoot || parent === current || !isInside(projectRoot, parent)) return 'npm';
+    current = parent;
+  }
 }
 
 /**
@@ -62,7 +103,7 @@ function checkPattern(pattern: string): void {
  * them: from that folder. A helper elsewhere in the project can still be a dependency, named with `../`.
  */
 export async function relatedIn(root: string, directory: string | undefined, files: string[]): Promise<string[]> {
-  const real = directory === undefined ? root : await directoryIn(root, directory);
+  const real = await resolveScanRoot(root, directory);
   const folder = path.relative(root, real).split(path.sep).join('/');
   return files.map((file) => {
     if (path.posix.isAbsolute(file) || path.win32.isAbsolute(file) || file.split(/[\\/]/).includes('..')) {
@@ -93,13 +134,21 @@ async function directoryIn(root: string, directory: string): Promise<string> {
   return real;
 }
 
+/** Resolves `directory` inside `projectRoot`, or returns `projectRoot` when `directory` is omitted. */
+export async function resolveScanRoot(projectRoot: string, directory: string | undefined): Promise<string> {
+  return directory === undefined ? projectRoot : directoryIn(projectRoot, directory);
+}
+
 /** Resolves and validates workspace scan options from tool arguments against the server root. */
-export async function resolveWorkspaceOptions(config: ServerConfig, args: ScanArguments) {
+export async function resolveWorkspaceOptions(
+  config: ServerConfig,
+  args: ScanArguments,
+): Promise<ResolvedWorkspaceOptions> {
   if (args.framework !== undefined && args.frameworks !== undefined) {
     throw new Error('Pass either `framework` (one runner) or `frameworks` (a list of runners), not both.');
   }
   args.patterns?.forEach(checkPattern);
-  const root = args.directory === undefined ? config.root : await directoryIn(config.root, args.directory);
+  const root = await resolveScanRoot(config.root, args.directory);
   const frameworks =
     args.frameworks !== undefined
       ? [...new Set(args.frameworks)]
@@ -146,30 +195,62 @@ export async function assertFilesInside(
   );
 }
 
-/** Collects every test file, runner config (with extended configs) and test dependency in a workspace scan. */
-export function workspaceFiles(workspace: WorkspaceInventory): Set<string> {
-  return new Set(
+/** Every test file, runner config (with those it extends) and test dependency of a scan of `scanRoot`, as full paths. */
+export function workspaceFiles(scanRoot: string, workspace: WorkspaceInventory): string[] {
+  const files = new Set(
     workspace.inventories.flatMap((inventory) => [
       ...inventory.files.map((file) => file.relativeFilePath),
       ...inventory.configs.flatMap((file) => [file.relativeFilePath, ...file.extends]),
       ...inventory.tests.flatMap((test) => test.dependencies),
     ]),
   );
+  return [...files].map((file) => path.resolve(scanRoot, file));
 }
 
-/** Scans every discovered runner (or the explicit `framework` / `frameworks`) inside the server root, with short-TTL caching. */
+async function scanResolvedWorkspace(
+  projectRoot: string,
+  options: ResolvedWorkspaceOptions,
+  signal?: AbortSignal,
+): Promise<WorkspaceInventory> {
+  const fingerprint = await workspaceFingerprint(options.root, signal);
+  const key = stableKey({ projectRoot, options, fingerprint });
+  const cached = await scanCache.get(key, signal);
+  if (cached !== undefined) return cached;
+  const startedAt = Date.now();
+  const workspace = await scanWorkspace({ ...options, signal });
+  const files = workspaceFiles(options.root, workspace);
+  await assertFilesInside(projectRoot, options.root, files, signal);
+  await scanCache.set(key, workspace, files, startedAt, signal);
+  return workspace;
+}
+
+/** Scans every discovered runner (or the explicit `framework` / `frameworks`) inside the server root, with TTL caching. */
 export async function scanWorkspaceProject(
   config: ServerConfig,
   args: ScanArguments,
   signal?: AbortSignal,
 ): Promise<WorkspaceInventory> {
   const options = await resolveWorkspaceOptions(config, args);
-  const fingerprint = await workspaceFingerprint(options.root, signal);
-  const key = stableKey({ projectRoot: config.root, options, fingerprint });
-  const cached = scanCache.get(key, Date.now());
-  if (cached !== undefined) return cached;
-  const workspace = await scanWorkspace({ ...options, signal });
-  await assertFilesInside(config.root, options.root, workspaceFiles(workspace), signal);
-  scanCache.set(key, workspace, Date.now());
-  return workspace;
+  return scanResolvedWorkspace(config.root, options, signal);
+}
+
+/** Builds a root-contained `AuditReport` reusing the cached workspace scan and skipping disk search when patterns apply. */
+export async function auditWorkspaceProject(
+  config: ServerConfig,
+  args: ScanArguments,
+  signal?: AbortSignal,
+): Promise<{ workspace: WorkspaceInventory; report: AuditReport }> {
+  const options = await resolveWorkspaceOptions(config, args);
+  const workspace = await scanResolvedWorkspace(config.root, options, signal);
+  const report = buildAuditReport(workspace, options.patterns === undefined ? options.root : undefined);
+  await assertFilesInside(
+    config.root,
+    options.root,
+    [
+      ...report.findings.uncollectedFiles.map((file) => file.relativeFilePath),
+      ...report.findings.unknownFiles.map((file) => file.relativeFilePath),
+    ],
+    signal,
+  );
+  return { workspace, report };
 }

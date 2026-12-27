@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { describe, expect, it } from 'vitest';
@@ -14,18 +15,33 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key
   string
 >;
 
+const eras: [string, { versionNegotiation?: { mode: { pin: '2026-07-28' } } }][] = [
+  ['2026-07-28', { versionNegotiation: { mode: { pin: '2026-07-28' } } }],
+  ['2025-11-25', {}],
+];
+
 // Each test starts Node.js; on a slow CI runner, as macos-15-intel, the first start alone takes 3 to 5 seconds.
 describe('the built server over stdio', { timeout: 20_000 }, () => {
-  it.each([
-    ['2026-07-28', { versionNegotiation: { mode: { pin: '2026-07-28' as const } } }],
-    ['2025-11-25', {}],
-  ])('answers a client of the %s revision', async (_, options) => {
+  it.each(eras)('answers a client of the %s revision', async (_, options) => {
     const client = new Client({ name: 'tests', version: '1.0.0' }, options);
     await client.connect(new StdioClientTransport({ command: process.execPath, args, cwd: tradingWeb, env }));
     const result = await client.callTool({ name: 'test_summary', arguments: {} });
     expect(result.structuredContent).toMatchObject({ summary: { testCount: 31 } });
     await client.close();
   });
+
+  it.each(eras)(
+    'scans the folder a client of the %s revision has open, not the one it started in',
+    async (_, options) => {
+      const client = new Client({ name: 'tests', version: '1.0.0' }, { ...options, capabilities: { roots: {} } });
+      client.setRequestHandler('roots/list', () => ({ roots: [{ uri: pathToFileURL(tradingWeb).href }] }));
+      const cwd = path.parse(tradingWeb).root;
+      await client.connect(new StdioClientTransport({ command: process.execPath, args: [bin], cwd, env }));
+      const result = await client.callTool({ name: 'test_summary', arguments: {} });
+      expect(result.structuredContent).toMatchObject({ frameworks: ['playwright'] });
+      await client.close();
+    },
+  );
 
   it('writes nothing but JSON-RPC messages to standard output, and exits when standard input closes', async () => {
     const child = spawn(process.execPath, args, { cwd: tradingWeb, env, stdio: ['pipe', 'pipe', 'pipe'] });
