@@ -1,23 +1,34 @@
 import { diffWorkspaceGit as coreDiffWorkspaceGit, type WorkspaceGitDiffResult } from 'test-inventory';
 import {
-  DEFAULT_CACHE_LIMIT,
-  DEFAULT_CACHE_TTL_MS,
+  CheckedCache,
+  environmentFingerprint,
   hasUncommittedChanges,
   resolveGitRef,
+  resolveStagedTree,
   stableKey,
-  TtlLruCache,
   workspaceFingerprint,
 } from './cache.ts';
-import { resolveWorkspaceOptions, scanWorkspaceProject, type ScanArguments, type ServerConfig } from './project.ts';
+import {
+  resolveWorkspaceOptions,
+  scanWorkspaceProject,
+  workspaceFiles,
+  type ScanArguments,
+  type ServerConfig,
+} from './project.ts';
 
 export type { WorkspaceGitDiffResult };
 
+export interface GitDiffArguments extends ScanArguments {
+  staged?: boolean;
+}
+
 export interface WorkspaceGitDiffOutcome extends WorkspaceGitDiffResult {
   includesWorkingTree: boolean;
+  /** Whether a comparison with the commit `headRef` left out edits in the working tree. */
   hasUncommittedChanges: boolean;
 }
 
-const gitDiffCache = new TtlLruCache<WorkspaceGitDiffResult>(DEFAULT_CACHE_LIMIT, DEFAULT_CACHE_TTL_MS);
+const gitDiffCache = new CheckedCache<WorkspaceGitDiffResult>();
 
 /** Clears the in-memory git diff cache. */
 export function clearGitDiffCache(): void {
@@ -28,6 +39,7 @@ function formatGitDiffError(error: unknown): Error {
   const message = (error as Error).message
     .replaceAll('options.baseRef', '`baseRef`')
     .replaceAll('options.headRef', '`headRef`')
+    .replaceAll('options.staged', '`staged`')
     .replaceAll('options.frameworks', '`frameworks`')
     .replaceAll('options.framework', '`framework`')
     .replaceAll('use diffInventories()', 'pass `before` and `after` to diff_tests');
@@ -35,46 +47,44 @@ function formatGitDiffError(error: unknown): Error {
 }
 
 /**
- * Compares workspace scans between `baseRef` and either `headRef` or the live working tree (`headRef` omitted or
- * `"WORKTREE"`), verifying project boundary containment across the full working tree and caching recent results.
+ * Compares workspace scans between `baseRef` and `headRef`, the staged files (`staged: true`), or the live working tree
+ * (`headRef` omitted or `"WORKTREE"`), verifying project boundary containment across the full working tree and caching
+ * recent results.
  */
 export async function diffWorkspaceGit(
   config: ServerConfig,
   baseRef: string,
   headRef: string | undefined,
-  args: ScanArguments,
+  args: GitDiffArguments,
   signal?: AbortSignal,
 ): Promise<WorkspaceGitDiffOutcome> {
-  const workspaceOptions = await resolveWorkspaceOptions(config, args);
-  const effectiveHeadRef = headRef === 'WORKTREE' ? undefined : headRef;
-  const includesWorkingTree = effectiveHeadRef === undefined;
-  const [fingerprint, baseOid, headOid] = await Promise.all([
-    workspaceFingerprint(workspaceOptions.root, signal),
-    resolveGitRef(workspaceOptions.root, baseRef, signal),
-    includesWorkingTree ? Promise.resolve(null) : resolveGitRef(workspaceOptions.root, effectiveHeadRef, signal),
+  const { staged = false, ...scanArgs } = args;
+  const workspaceOptions = await resolveWorkspaceOptions(config, scanArgs);
+  const { root } = workspaceOptions;
+  const headCommitRef = headRef === 'WORKTREE' ? undefined : headRef;
+  const includesWorkingTree = !staged && headCommitRef === undefined;
+  // What the second side of the comparison is now. The tree is null while a merge has conflicts, which git diffs refuse.
+  const [baseOid, head, dirty] = await Promise.all([
+    resolveGitRef(root, baseRef, signal),
+    includesWorkingTree
+      ? workspaceFingerprint(root, signal)
+      : Promise.all([
+          staged ? resolveStagedTree(root, signal) : resolveGitRef(root, headCommitRef as string, signal),
+          environmentFingerprint(root, signal),
+        ]),
+    headCommitRef === undefined ? false : hasUncommittedChanges(root, signal),
   ]);
-  const key = stableKey({
-    projectRoot: config.root,
-    workspaceOptions,
-    baseRef,
-    baseOid,
-    effectiveHeadRef: effectiveHeadRef ?? null,
-    headOid,
-    fingerprint: includesWorkingTree ? fingerprint : null,
-  });
-  const cached = gitDiffCache.get(key, Date.now());
-  if (cached !== undefined) {
-    const dirty = includesWorkingTree ? false : await hasUncommittedChanges(workspaceOptions.root, signal);
-    return { ...cached, includesWorkingTree, hasUncommittedChanges: dirty };
-  }
+  const key = stableKey({ projectRoot: config.root, workspaceOptions, baseRef, baseOid, headCommitRef, staged, head });
+  const cached = await gitDiffCache.get(key, signal);
+  if (cached !== undefined) return { ...cached, includesWorkingTree, hasUncommittedChanges: dirty };
+
   try {
-    const result = await coreDiffWorkspaceGit({ ...workspaceOptions, baseRef, headRef: effectiveHeadRef, signal });
-    if (includesWorkingTree) {
-      // Verify every test file, runner config and dependency in the working tree, including unchanged tests and configs.
-      await scanWorkspaceProject(config, args, signal);
-    }
-    gitDiffCache.set(key, result, Date.now());
-    const dirty = includesWorkingTree ? false : await hasUncommittedChanges(workspaceOptions.root, signal);
+    const startedAt = Date.now();
+    const result = await coreDiffWorkspaceGit({ ...workspaceOptions, baseRef, headRef: headCommitRef, staged, signal });
+    // The diff names only the files of changed tests, so the boundary is checked on a scan of the working tree, which
+    // includes unchanged tests and configs. It is the scan the other tools use, so usually one of them has cached it.
+    const files = includesWorkingTree ? workspaceFiles(root, await scanWorkspaceProject(config, scanArgs, signal)) : [];
+    await gitDiffCache.set(key, result, files, startedAt, signal);
     return { ...result, includesWorkingTree, hasUncommittedChanges: dirty };
   } catch (error) {
     if (signal?.aborted) throw error;
