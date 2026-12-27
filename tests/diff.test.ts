@@ -1,10 +1,14 @@
 import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import * as filesystem from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { scanSource, type WorkspaceInventory } from 'test-inventory';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { MAX_INVENTORY_BYTES, readInventory } from '../src/saved-inventory.ts';
+import { scan, scanSource, type DiffFinding, type WorkspaceInventory } from 'test-inventory';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { clearSavedDiffCache, MAX_INVENTORY_BYTES, readInventory } from '../src/saved-inventory.ts';
+import { CHANGE_RECORD_FIELDS } from '../src/schema.ts';
 import { call, callError, connect, type Connection } from './helpers.ts';
+
+vi.mock('node:fs/promises', { spy: true });
 
 const work = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'inventory-diff-')));
 const root = path.join(work, 'desk');
@@ -81,8 +85,11 @@ describe('diff_tests saved JSON mode', () => {
     expect(await readInventory(volume, path.join(root, 'base.json'))).toEqual(before);
   });
 
-  it('pages renamed tests from single-runner inventories and stamps framework on each change', async () => {
+  it('pages concise projected change records from saved inventories, caches across pages, and stamps framework', async () => {
+    clearSavedDiffCache();
+    const readSpy = vi.spyOn(filesystem, 'readFile');
     const args = { before: 'base.json', after: 'head.json', limit: 1 };
+    const expectedKeys = ['id', ...CHANGE_RECORD_FIELDS];
     const first = await call<{
       frameworks: string[];
       baseCommit: null;
@@ -90,7 +97,8 @@ describe('diff_tests saved JSON mode', () => {
       includesWorkingTree: boolean;
       total: number;
       nextCursor: string;
-      changes: { framework: string; match: string; before: unknown }[];
+      findings: DiffFinding[];
+      changes: { framework: string; match: string; before: Record<string, unknown> }[];
     }>(connection.client, 'diff_tests', args);
     expect(first).toMatchObject({
       frameworks: ['vitest'],
@@ -98,16 +106,93 @@ describe('diff_tests saved JSON mode', () => {
       headCommit: null,
       includesWorkingTree: false,
       total: 2,
+      findings: [],
       summary: { renamed: 2, changed: 2 },
       changes: [{ framework: 'vitest', match: 'bodyHash' }],
     });
-    expect(first.changes[0]?.before).toEqual(before.tests[1]);
-    const next = await call(connection.client, 'diff_tests', { ...args, cursor: first.nextCursor });
+    expect(Object.keys(first.changes[0]?.before ?? {})).toEqual(expectedKeys);
+    expect(first.changes[0]?.before).not.toHaveProperty('dependencies');
+    expect(first.changes[0]?.before?.id).toBe(before.tests[1]?.id);
+    expect(readSpy).toHaveBeenCalledTimes(2);
+
+    const next = await call<{
+      total: number;
+      nextCursor: null;
+      changes: { framework: string; before: Record<string, unknown> }[];
+    }>(connection.client, 'diff_tests', { ...args, cursor: first.nextCursor });
+    // Second page hits the saved-JSON diff LRU cache without reading either file again.
+    expect(readSpy).toHaveBeenCalledTimes(2);
     expect(next).toMatchObject({
       total: 2,
       nextCursor: null,
-      changes: [{ framework: 'vitest', before: before.tests[0] }],
+      changes: [{ framework: 'vitest', before: { id: before.tests[0]?.id } }],
     });
+    readSpy.mockRestore();
+  });
+
+  it('surfaces failure-hiding findings of skipped tests and of files a config no longer runs', async () => {
+    const result = await call<{
+      findings: DiffFinding[];
+    }>(connection.client, 'diff_tests', { before: 'ws-base.json', after: 'ws-head.json' });
+    expect(result.findings).toEqual([
+      expect.objectContaining({
+        category: 'newly-skipped',
+        relativeFilePath: 'e2e/ticket.spec.ts',
+        fullName: 'submits limit order ticket',
+      }),
+    ]);
+
+    const desk = path.join(root, 'excluded-desk');
+    mkdirSync(path.join(desk, 'tests'), { recursive: true });
+    writeFileSync(path.join(desk, 'tests/quotes.test.ts'), code);
+    const scanWith = async (exclude: string[]) => {
+      writeFileSync(
+        path.join(desk, 'vitest.config.ts'),
+        `export default { test: { exclude: ${JSON.stringify(exclude)} } };\n`,
+      );
+      return JSON.stringify(await scan({ root: desk, framework: 'vitest', patterns: ['tests/*.test.ts'] }));
+    };
+    writeFileSync(path.join(root, 'guardrail-before.json'), await scanWith([]));
+    writeFileSync(path.join(root, 'guardrail-after.json'), await scanWith(['tests/quotes.test.ts']));
+    const excluded = await call<{ guardrails: { kind: string }[]; findings: DiffFinding[]; findingsTotal: number }>(
+      connection.client,
+      'diff_tests',
+      { before: 'guardrail-before.json', after: 'guardrail-after.json' },
+    );
+    expect(excluded.guardrails.map((item) => item.kind)).toEqual(['file-excluded']);
+    expect(excluded.findings.map((item) => item.category)).toEqual(['uncollected', 'guardrails']);
+    expect(excluded.findingsTotal).toBe(2);
+  });
+
+  it('shows the findings that fit and the total when every test of a large suite was skipped', async () => {
+    const suite = (call: string) =>
+      Array.from(
+        { length: 300 },
+        (_, order) => `${call}('fills limit order ${order}', () => { expect(fills[${order}]).toBe(1); });`,
+      );
+    for (const [file, call] of [
+      ['large-before.json', 'test'],
+      ['large-after.json', 'test.skip'],
+    ] as const) {
+      const source = `import { expect, test } from 'vitest';\n${suite(call).join('\n')}\n`;
+      writeFileSync(
+        path.join(root, file),
+        JSON.stringify(scanSource({ code: source, relativeFilePath: 'tests/fills.test.ts', framework: 'vitest' })),
+      );
+    }
+    const first = await call<{
+      findings: DiffFinding[];
+      findingsTotal: number;
+      changes: unknown[];
+      nextCursor: string;
+      hint: string;
+    }>(connection.client, 'diff_tests', { before: 'large-before.json', after: 'large-after.json' });
+    expect(first.findingsTotal).toBe(300);
+    expect(JSON.stringify(first.findings).length).toBeLessThan(11_000);
+    expect(first.hint).toContain(`Showing ${first.findings.length} of 300 findings`);
+    // Each page has room for its changes next to the findings.
+    expect(first.changes.length).toBeGreaterThan(5);
+    expect(JSON.stringify(first).length).toBeLessThanOrEqual(30_000);
   });
 
   it('auto-detects and compares saved WorkspaceInventory files across multiple runners', async () => {

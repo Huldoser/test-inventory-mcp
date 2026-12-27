@@ -13,8 +13,9 @@ not in a public issue. Say which version is affected and how to reproduce it: th
 it read.
 
 The server talks to its client over standard input and output only. It reads test files, configs, supported imports,
-data dependencies and saved inventories. Tool arguments must stay within the configured project, and scan answers
-are refused when their test files, configs or dependencies resolve outside it. A linked file may be read before the
+data dependencies, uncollected candidate test files and saved inventories. Tool arguments must stay within the
+configured project, and scan, audit and working-tree diff answers are refused when their test files, uncollected
+files, configs or dependencies resolve outside it. A linked file may be read before the
 answer is refused: this validation is not a filesystem sandbox. Use operating-system isolation when a project needs
 a stronger read boundary.
 

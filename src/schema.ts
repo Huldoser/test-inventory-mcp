@@ -26,6 +26,26 @@ export const GROUP_COUNTS = [
   'notLoadedCount',
 ] as const;
 
+export const AUDIT_CATEGORIES = [
+  'uncollected',
+  'unknown',
+  'focused',
+  'unawaited',
+  'vacuous',
+  'ineffective',
+  'empty',
+  'no-assertions',
+  'skipped',
+  'skipped-without-reason',
+  'fixed-waits',
+  'scan-errors',
+] as const;
+
+export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
+
+export const PACKAGE_MANAGERS = ['auto', 'npm', 'pnpm', 'yarn', 'bun'] as const;
+export type PackageManagerOption = (typeof PACKAGE_MANAGERS)[number];
+
 /**
  * Strips nested prose descriptions and redundant numeric/regex bounds from nested `$ref` definitions, and collapses
  * draft-07 nullable primitive unions (`anyOf: [{ type: T }, { type: "null" }]` -> `{ type: [T, "null"] }`) so
@@ -81,11 +101,14 @@ export const CHANGE_RECORD_FIELDS = [
   ...DEFAULT_PICKED_FIELDS,
   'bodyHash',
   'dependencyHash',
+  'hasAssertionCall',
   'assertionCount',
   'weakAssertionCount',
   'vacuousAssertionCount',
   'unawaitedAssertionCount',
   'ineffectiveAssertionCount',
+  'specificAssertions',
+  'fixedWaits',
 ] as const;
 
 const definitions: Record<string, JsonSchema> = {
@@ -98,9 +121,78 @@ const definitions: Record<string, JsonSchema> = {
   SettingSource: { type: 'string', enum: knownValues('SettingSource') },
   MatchMethod: { type: 'string', enum: knownValues('MatchMethod') },
   ChangeKind: { type: 'string', enum: knownValues('ChangeKind') },
+  AuditCategory: { type: 'string', enum: [...AUDIT_CATEGORIES] },
   // Open string unions in v1.json / diff-v1.json (`anyOf: [enum, { type: "string" }]`).
   DiagnosticCode: { type: 'string' },
   GuardrailKind: { type: 'string' },
+  DiffFinding: {
+    type: 'object',
+    properties: {
+      category: { type: 'string' },
+      relativeFilePath: { type: 'string' },
+      lineStart: { type: ['integer', 'null'] },
+      fullName: { type: ['string', 'null'] },
+      message: { type: 'string' },
+    },
+    required: ['category', 'relativeFilePath', 'lineStart', 'fullName', 'message'],
+    additionalProperties: false,
+  },
+  AuditUncollectedFile: {
+    type: 'object',
+    properties: {
+      relativeFilePath: { type: 'string' },
+    },
+    required: ['relativeFilePath'],
+    additionalProperties: false,
+  },
+  AuditTestFinding: {
+    type: 'object',
+    properties: {
+      framework: ref('Framework'),
+      id: { type: 'string' },
+      relativeFilePath: { type: 'string' },
+      lineStart: { type: 'integer' },
+      fullName: { type: 'string' },
+      detail: { type: ['string', 'null'] },
+    },
+    required: ['framework', 'id', 'relativeFilePath', 'lineStart', 'fullName', 'detail'],
+    additionalProperties: false,
+  },
+  AuditCounts: {
+    type: 'object',
+    properties: Object.fromEntries(AUDIT_CATEGORIES.map((category) => [category, { type: 'integer' }])),
+    required: [...AUDIT_CATEGORIES],
+    additionalProperties: false,
+  },
+  AuditFixedWaitsSummary: {
+    type: 'object',
+    properties: {
+      testCount: { type: 'integer' },
+      totalPerTestMs: { type: 'number' },
+      totalSharedHookMs: { type: 'number' },
+    },
+    required: ['testCount', 'totalPerTestMs', 'totalSharedHookMs'],
+    additionalProperties: false,
+  },
+  AuditFindings: {
+    type: 'object',
+    properties: {
+      uncollected: { type: 'array', items: ref('AuditUncollectedFile') },
+      unknown: { type: 'array', items: ref('AuditUncollectedFile') },
+      focused: { type: 'array', items: ref('AuditTestFinding') },
+      unawaited: { type: 'array', items: ref('AuditTestFinding') },
+      vacuous: { type: 'array', items: ref('AuditTestFinding') },
+      ineffective: { type: 'array', items: ref('AuditTestFinding') },
+      empty: { type: 'array', items: ref('AuditTestFinding') },
+      'no-assertions': { type: 'array', items: ref('AuditTestFinding') },
+      skipped: { type: 'array', items: ref('AuditTestFinding') },
+      'skipped-without-reason': { type: 'array', items: ref('AuditTestFinding') },
+      'fixed-waits': { type: 'array', items: ref('AuditTestFinding') },
+      'scan-errors': { type: 'array', items: ref('StampedDiagnostic') },
+    },
+    required: [...AUDIT_CATEGORIES],
+    additionalProperties: false,
+  },
   Group: {
     type: 'object',
     properties: {
@@ -163,7 +255,7 @@ const definitions: Record<string, JsonSchema> = {
       ...Object.fromEntries(CHANGE_RECORD_FIELDS.map((field) => [field, testRecord.properties[field]])),
     },
     required: ['id', ...CHANGE_RECORD_FIELDS],
-    additionalProperties: true,
+    additionalProperties: false,
   },
   StampedTestRecord: {
     type: 'object',
