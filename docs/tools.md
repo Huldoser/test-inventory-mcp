@@ -374,7 +374,7 @@ Response:
       "framework": "playwright",
       "id": "dbb8916ae393be67",
       "bodyHash": "3bd267efc7ff4ded",
-      "dependencyHash": "88ef3acd912615b6",
+      "dependencyHash": "982829b5171266bc",
       "dependencies": [
         "fixtures/index.ts",
         "pages/login-page.ts",
@@ -608,8 +608,8 @@ Response:
   "baseCommit": "0ed07286c40f0d2a33804dabfb8a79cbe4c102b2",
   "headCommit": null,
   "includesWorkingTree": true,
-  "beforeToolVersion": "0.20.0",
-  "afterToolVersion": "0.20.0",
+  "beforeToolVersion": "0.21.0",
+  "afterToolVersion": "0.21.0",
   "hashesComparable": true,
   "summary": {
     "added": 0,
@@ -678,7 +678,7 @@ Response:
         "condition": null,
         "tags": ["@smoke"],
         "bodyHash": "7e88c071a1b22e35",
-        "dependencyHash": "a6e8610e32cc978a",
+        "dependencyHash": "948943edbe581cfb",
         "hasAssertionCall": null,
         "assertionCount": 1,
         "weakAssertionCount": 0,
@@ -704,7 +704,7 @@ Response:
         "condition": null,
         "tags": ["@smoke"],
         "bodyHash": "7e88c071a1b22e35",
-        "dependencyHash": "7983657d7cf0bae8",
+        "dependencyHash": "65b734c5fc7df153",
         "hasAssertionCall": null,
         "assertionCount": 1,
         "weakAssertionCount": 0,
@@ -902,7 +902,7 @@ Response:
     "empty": 0,
     "no-assertions": 0,
     "skipped": 8,
-    "skipped-without-reason": 2,
+    "skipped-without-reason": 1,
     "fixed-waits": 0,
     "scan-errors": 0
   },
@@ -946,14 +946,6 @@ Response:
         "lineStart": 9,
         "fullName": "login > signs in with email and password",
         "detail": "skip"
-      },
-      {
-        "framework": "playwright",
-        "id": "dbb8916ae393be67",
-        "relativeFilePath": "tests/login.spec.ts",
-        "lineStart": 25,
-        "fullName": "login > asks for a one-time code on a new device",
-        "detail": "fixme"
       }
     ],
     "fixed-waits": [],
