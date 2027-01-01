@@ -828,6 +828,7 @@ Runs a zero-execution test suite health scorecard across workspace runners and u
 | `testPackages`     | string[] | No       | Extra packages exporting test/assertion functions. Minimum items: 1. Each item: Minimum length: 1.                                                                                                                                                                                                |
 | `assertionHelpers` | string[] | No       | Custom assertion helper names (e.g. ["assertOrderFilled"]). Minimum items: 1. Each item: Minimum length: 1.                                                                                                                                                                                       |
 | `categories`       | string[] | No       | Include findings only for these categories (`counts` always covers all categories). Minimum items: 1. Each item: Values: `uncollected`, `unknown`, `focused`, `unawaited`, `vacuous`, `ineffective`, `empty`, `no-assertions`, `skipped`, `skipped-without-reason`, `fixed-waits`, `scan-errors`. |
+| `cursor`           | string   | No       | Pass nextCursor with exactly one selected category. Minimum length: 1.                                                                                                                                                                                                                            |
 | `maxPerCategory`   | integer  | No       | Max findings returned per category (bounded by response size limit). Default: `25`. Minimum: 1. Maximum: 200.                                                                                                                                                                                     |
 
 ### Response fields
@@ -839,6 +840,7 @@ Runs a zero-execution test suite health scorecard across workspace runners and u
 | `counts`              | AuditCounts            | Yes      | Total findings per audit category across the workspace.                           |
 | `fixedWaitsSummary`   | AuditFixedWaitsSummary | Yes      | Totals of hardcoded per-test and shared-hook wait durations across the workspace. |
 | `findings`            | AuditFindings          | Yes      | Bounded findings per category (`[]` for unselected or zero-count categories).     |
+| `nextCursor`          | string or null         | Yes      | Cursor for next page, or null on last page.                                       |
 | `truncatedCategories` | AuditCategory[]        | Yes      | Selected categories whose `findings` list was capped.                             |
 | `scanErrors`          | integer                | Yes      | Error-level scan diagnostics; tests may be missing when nonzero.                  |
 | `hint`                | string or null         | Yes      | Next-step guidance when applicable.                                               |
@@ -952,8 +954,9 @@ Response:
     "scan-errors": []
   },
   "truncatedCategories": ["skipped"],
+  "nextCursor": null,
   "scanErrors": 0,
-  "hint": "Showing at most 2 findings per category (truncated: skipped). Pass `categories` to focus or find_tests to page every match."
+  "hint": "Showing at most 2 findings per category (truncated: skipped). Select one category and follow nextCursor in audit_tests to see every finding."
 }
 ```
 

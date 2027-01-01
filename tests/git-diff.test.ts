@@ -144,6 +144,9 @@ test.skip('cancels open order', () => { expect(status).toBe('cancelled'); });
       const unchanged = await call<DiffTestsAnswer>(connection.client, 'diff_tests', { baseRef: 'HEAD' });
       expect(unchanged.total).toBe(0);
       expect(unchanged.hint).toContain('No test changes');
+      writeFileSync(path.join(repo, 'tests/broken.test.ts'), "test('routes a limit order',()=>{");
+      const incomplete = await call<DiffTestsAnswer>(connection.client, 'diff_tests', { baseRef: 'HEAD' });
+      expect(incomplete.hint).toContain('Check warnings');
     } finally {
       await connection.close();
     }
