@@ -228,6 +228,15 @@ export interface AuditFindingsMap {
   'scan-errors': StampedDiagnostic[];
 }
 
+/** A shared hook is one finding, even when the scan attributes its time to several tests.
+ * Older scanners supply only a shared time total. */
+export function auditWaitFindings(waits: {
+  tests: AuditTestFinding[];
+  sharedHooks?: AuditTestFinding[];
+}): AuditTestFinding[] {
+  return [...(waits.sharedHooks ?? []), ...waits.tests];
+}
+
 function inventoryErrors(inventory: Inventory): number {
   return inventory.diagnostics.filter((diagnostic) => diagnostic.level === 'error').length;
 }
@@ -927,7 +936,9 @@ export function createServer(config: ServerConfig): McpServer {
           dirtyExcluded = !outcome.includesWorkingTree && outcome.hasUncommittedChanges;
           diff = outcome.diff;
           findings = diffFindings(diff, { deletedFiles: outcome.deletedFiles });
-          zeroHint = 'No test changes were found between these revisions.';
+          zeroHint = diff.warnings.length
+            ? 'Check warnings before treating this comparison as complete.'
+            : 'No test changes were found between these revisions.';
         }
 
         const runners = diff.diffs.map((entry) => ({
@@ -1142,6 +1153,7 @@ export function createServer(config: ServerConfig): McpServer {
           .min(1)
           .optional()
           .describe('Include findings only for these categories (`counts` always covers all categories).'),
+        cursor: pageArguments.cursor.describe('Pass nextCursor with exactly one selected category.'),
         maxPerCategory: z
           .number()
           .int()
@@ -1159,6 +1171,7 @@ export function createServer(config: ServerConfig): McpServer {
           totalPerTestMs: number;
           totalSharedHookMs: number;
         };
+        nextCursor: string | null;
         findings: AuditFindingsMap;
         truncatedCategories: AuditCategory[];
         scanErrors: number;
@@ -1176,6 +1189,7 @@ export function createServer(config: ServerConfig): McpServer {
             ...ref('AuditFindings'),
             description: 'Bounded findings per category (`[]` for unselected or zero-count categories).',
           },
+          nextCursor: pageKeys.nextCursor,
           truncatedCategories: {
             type: 'array',
             items: ref('AuditCategory'),
@@ -1187,8 +1201,10 @@ export function createServer(config: ServerConfig): McpServer {
       ),
       annotations: { title: 'Audit tests', ...READ_ONLY },
     },
-    ({ categories, maxPerCategory, ...scan }, ctx) =>
+    ({ categories, cursor, maxPerCategory, ...scan }, ctx) =>
       answer(ctx, async (project) => {
+        if (cursor !== undefined && categories?.length !== 1)
+          throw new Error('Pass exactly one audit category with a cursor.');
         const { workspace, report } = await auditWorkspaceProject(project, scan, ctx.mcpReq.signal);
         const frameworkByDiagnostic = new Map<Diagnostic, Framework>(
           workspace.inventories.flatMap((inventory) =>
@@ -1210,7 +1226,7 @@ export function createServer(config: ServerConfig): McpServer {
           'no-assertions': report.findings.assertionlessTests,
           skipped: report.findings.skippedTests,
           'skipped-without-reason': report.findings.skippedWithoutReason,
-          'fixed-waits': report.findings.fixedWaits.tests,
+          'fixed-waits': auditWaitFindings(report.findings.fixedWaits),
           'scan-errors': scanErrorFindings,
         };
         const counts = Object.fromEntries(
@@ -1224,19 +1240,24 @@ export function createServer(config: ServerConfig): McpServer {
           totalSharedHookMs: report.findings.fixedWaits.totalSharedHookMs,
         };
 
-        const build = (cap: number) => {
+        const build = (cap: number, page?: unknown[], nextCursor: string | null = null) => {
           const truncatedCategories: AuditCategory[] = [];
           const findings = Object.fromEntries(
             AUDIT_CATEGORIES.map((category) => {
               if (!selected.has(category)) return [category, []];
               const list = allByCategory[category];
+              if (page) {
+                if (nextCursor) truncatedCategories.push(category);
+                return [category, page];
+              }
               if (list.length > cap) truncatedCategories.push(category);
               return [category, list.slice(0, cap)];
             }),
           ) as unknown as AuditFindingsMap;
-          const truncHint =
-            truncatedCategories.length > 0
-              ? `Showing at most ${cap} findings per category (truncated: ${truncatedCategories.join(', ')}). Pass \`categories\` to focus or find_tests to page every match.`
+          const truncHint = nextCursor
+            ? 'Pass nextCursor as `cursor` with the same category for more findings.'
+            : truncatedCategories.length > 0
+              ? `Showing at most ${cap} findings per category (truncated: ${truncatedCategories.join(', ')}). Select one category and follow nextCursor in audit_tests to see every finding.`
               : null;
           return {
             frameworks: report.frameworks,
@@ -1245,11 +1266,28 @@ export function createServer(config: ServerConfig): McpServer {
             fixedWaitsSummary,
             findings,
             truncatedCategories,
+            nextCursor,
             scanErrors: totalErrors,
-            hint: hints(workspaceHint(workspace, totalErrors), truncHint),
+            hint: hints(
+              counts.unknown || counts.uncollected
+                ? 'Check runner selection for unknown or uncollected files.'
+                : workspaceHint(workspace, totalErrors),
+              truncHint,
+            ),
           };
         };
 
+        if (categories?.length === 1) {
+          const category = categories[0];
+          const items = allByCategory[category].map((item) => ({ category, item }));
+          return paginate(items, maxPerCategory, cursor, (page, nextCursor) =>
+            build(
+              page.length,
+              page.map((entry) => entry.item),
+              nextCursor,
+            ),
+          );
+        }
         const fits = (cap: number) => JSON.stringify(build(cap)).length <= MAX_CHARACTERS;
         if (fits(maxPerCategory)) return build(maxPerCategory);
         let low = 0;

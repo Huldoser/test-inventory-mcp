@@ -11,7 +11,13 @@ import {
   type TestRecord,
 } from 'test-inventory';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { INSTRUCTIONS, type AuditFindingsMap, type StampedDiagnostic, type StampedTestRecord } from '../src/server.ts';
+import {
+  auditWaitFindings,
+  INSTRUCTIONS,
+  type AuditFindingsMap,
+  type StampedDiagnostic,
+  type StampedTestRecord,
+} from '../src/server.ts';
 import type { AuditCategory } from '../src/schema.ts';
 import { call, callError, connect, tradingWeb, type Connection, type Era } from './helpers.ts';
 
@@ -597,7 +603,21 @@ describe('a server started without test files', () => {
   });
 });
 
+it('includes one finding for a shared hook when core supplies hook locations', () => {
+  const hook = {
+    id: 'orders',
+    framework: 'jest' as const,
+    relativeFilePath: 'orders.test.ts',
+    lineStart: 1,
+    fullName: 'beforeAll',
+    detail: '500ms',
+  };
+  expect(auditWaitFindings({ tests: [], sharedHooks: [hook] })).toEqual([hook]);
+  expect(auditWaitFindings({ tests: [] })).toEqual([]);
+});
+
 interface AuditTestsAnswer {
+  nextCursor: string | null;
   frameworks: Framework[];
   summary: Summary;
   counts: Record<AuditCategory, number>;
@@ -739,6 +759,21 @@ test('sleeps with dynamic retry backoff', async () => {
       expect(narrowed.findings['fixed-waits']).toHaveLength(1);
       expect(narrowed.truncatedCategories).toEqual(['fixed-waits']);
       expect(narrowed.hint).toContain('truncated: fixed-waits');
+      expect(narrowed.nextCursor).toBeNull();
+      const options = { categories: ['fixed-waits'], maxPerCategory: 1 };
+      const first = await call<AuditTestsAnswer>(connection.client, 'audit_tests', options);
+      const cursor = first.nextCursor;
+      expect(first.hint).toContain('nextCursor');
+      expect(await callError(connection.client, 'audit_tests', { cursor })).toContain('one audit category');
+      const last = await call<AuditTestsAnswer>(connection.client, 'audit_tests', { ...options, cursor });
+      expect(last.nextCursor).toBeNull();
+      expect(last.counts).toEqual(report.counts);
+      expect([...first.findings['fixed-waits'], ...last.findings['fixed-waits']]).toEqual(
+        report.findings['fixed-waits'],
+      );
+      expect(await callError(connection.client, 'audit_tests', { categories: ['skipped'], cursor })).toContain(
+        'results changed',
+      );
 
       // Explicit `patterns` skips disk uncollected/unknown search just as `auditWorkspace` does.
       const withPatterns = await call<AuditTestsAnswer>(connection.client, 'audit_tests', {
@@ -769,6 +804,30 @@ test('sleeps with dynamic retry backoff', async () => {
         'sleeps with dynamic retry backoff',
       ]);
       expect(await findMatchingNames({ vacuous: true })).toContain('checks vacuous literal quote identity');
+    } finally {
+      await connection.close();
+    }
+  });
+
+  it('pages all uncollected paths and invalidates the cursor after a file edit', async () => {
+    const root = makeTempDir('ti-mcp-orders-');
+    writeFileSync(path.join(root, 'vitest.config.ts'), "export default {test:{ include:['tests/**'] }}");
+    for (let i = 0; i < 207; i++)
+      writeFileSync(path.join(root, `order-${i}.test.ts`), "test('closes a position',()=>{})");
+    const connection = await connect({ root, framework: 'vitest', patterns: [] });
+    try {
+      const options = { categories: ['uncollected'], maxPerCategory: 200 };
+      const first = await call<AuditTestsAnswer>(connection.client, 'audit_tests', options);
+      const cursor = first.nextCursor;
+      const last = await call<AuditTestsAnswer>(connection.client, 'audit_tests', { ...options, cursor });
+      expect(last.nextCursor).toBeNull();
+      expect(last.counts.uncollected).toBe(207);
+      expect(
+        new Set([...first.findings.uncollected, ...last.findings.uncollected].map((item) => item.relativeFilePath))
+          .size,
+      ).toBe(207);
+      writeFileSync(path.join(root, 'margin.test.ts'), "test('calculates margin',()=>{})");
+      expect(await callError(connection.client, 'audit_tests', { ...options, cursor })).toContain('results changed');
     } finally {
       await connection.close();
     }

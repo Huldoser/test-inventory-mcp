@@ -3139,6 +3139,11 @@
           "minItems": 1,
           "type": "array"
         },
+        "cursor": {
+          "description": "Pass nextCursor with exactly one selected category.",
+          "minLength": 1,
+          "type": "string"
+        },
         "directory": {
           "description": "Subdirectory relative to root. Default: root.",
           "minLength": 1,
@@ -3656,6 +3661,13 @@
             "null"
           ]
         },
+        "nextCursor": {
+          "description": "Cursor for next page, or null on last page.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "scanErrors": {
           "description": "Error-level scan diagnostics; tests may be missing when nonzero.",
           "minimum": 0,
@@ -3679,6 +3691,7 @@
         "counts",
         "fixedWaitsSummary",
         "findings",
+        "nextCursor",
         "truncatedCategories",
         "scanErrors",
         "hint"

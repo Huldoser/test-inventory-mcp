@@ -120,7 +120,7 @@ Every scan tool (and `diff_tests` in git mode) also takes `directory` (a folder 
 
 Unknown tool arguments are refused with an error naming the unrecognized key, so misspelled filters are not silently ignored.
 
-Answers are JSON, sent both as structured content and as text. Lists come 50 items at a time (`limit` takes up to 200; `audit_tests` defaults `maxPerCategory` to 25, up to 200), and an answer stays under about 30,000 characters; passing `nextCursor` back as `cursor` gets the next page. A single oversized record is returned alone. A final page can fit more records because it needs no next-page cursor or hint. `scanErrors` counts the problems that may leave tests out, and `hint` says what to do next when there is something to say.
+Answers are JSON, sent both as structured content and as text. Lists come 50 items at a time (`limit` takes up to 200; `audit_tests` defaults `maxPerCategory` to 25, up to 200), and an answer stays under about 30,000 characters; passing `nextCursor` back as `cursor` gets the next page. For `audit_tests`, select one category (for example, `"categories": ["uncollected"]`) and pass `nextCursor` back to that same tool. Multi-category answers list capped categories in `truncatedCategories`. Counts always include all categories. When the scanner supplies shared hook locations, `fixed-waits` includes each hook once. `fixedWaitsSummary.testCount` counts only tests. A single oversized record is returned alone. A final page can fit more records because it needs no next-page cursor or hint. `scanErrors` counts the problems that may leave tests out, and `hint` says what to do next when there is something to say.
 
 ### Compare git revisions, staged changes or saved inventories (`diff_tests`)
 
